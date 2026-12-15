@@ -152,7 +152,7 @@ function renderPending(list) {
     const box = document.createElement("div"); box.className = "m";
     const h = document.createElement("div"); h.className = "mh";
     const mail = document.createElement("span"); mail.className = "mail"; mail.textContent = m.email;
-    const when = document.createElement("span"); when.className = "meta"; when.textContent = "Kayıt " + ago(m.created_at).replace("hiç girmedi", "");
+    const when = document.createElement("span"); when.className = "meta"; when.textContent = "Kayıt " + ago(m.created_at) + (m.terms_accepted_at ? " · Sözleşme kabul edildi" : "");
     h.append(mail, when);
     const row = document.createElement("div"); row.className = "row";
     const yes = document.createElement("button"); yes.type = "button"; yes.className = "main"; yes.textContent = "Ödendi";

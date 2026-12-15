@@ -6,6 +6,7 @@ export async function onRequestPost({ request, env }) {
   const email = normEmail(b.email), password = String(b.password || "");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) return json({ message: "E-posta geçersiz." }, 400);
   if (password.length < 6 || password.length > 100) return json({ message: "Şifre en az 6 karakter olmalı." }, 400);
+  if (b.accepted !== true) return json({ message: "Kayıt için Kullanım Sözleşmesini kabul etmelisin." }, 400);
   if (email === adminEmail(env)) return json({ message: "Bu e-posta kullanılamaz." }, 400);
 
   const ip = request.headers.get("cf-connecting-ip") || "x";
@@ -16,7 +17,7 @@ export async function onRequestPost({ request, env }) {
 
   const { hash, salt } = await hashPassword(password);
   await env.DB.prepare(
-    "INSERT INTO members (email, pass_hash, pass_salt, expires_at, device_limit, daily_limit, note, status, created_at) VALUES (?, ?, ?, 0, 2, 60, '', 'pending', ?)")
-    .bind(email, hash, salt, Date.now()).run();
+    "INSERT INTO members (email, pass_hash, pass_salt, expires_at, device_limit, daily_limit, note, status, terms_accepted_at, created_at) VALUES (?, ?, ?, 0, 2, 60, '', 'pending', ?, ?)")
+    .bind(email, hash, salt, Date.now(), Date.now()).run();
   return json({ ok: true, message: "Kaydın alındı. Ödemeni yapınca hesabın açılacak." });
 }

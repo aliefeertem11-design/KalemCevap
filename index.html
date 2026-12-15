@@ -41,6 +41,9 @@ body{margin:0;background:var(--desk);color:var(--ui);font-family:var(--sans);fon
 .gtabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--desk);border-radius:10px;padding:4px}
 .gate .gtabs button{background:none;color:var(--muted);min-height:40px;padding:8px}
 .gate .gtabs button[aria-selected="true"]{background:var(--card);color:var(--ui);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.gate .terms{display:flex;gap:10px;align-items:flex-start;font-size:.88rem;color:var(--ui);cursor:pointer}
+.gate .terms input{width:22px;height:22px;flex:none;margin:1px 0 0;padding:0}
+.gate .terms a{color:var(--accent)}
 .gate .gok{color:var(--ok);font-size:.9rem}
 .gate .gerr{color:var(--err);font-size:.88rem;min-height:1.2em}
 .acct{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:.6rem;font-size:.85rem;color:var(--muted)}
@@ -170,6 +173,7 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
     <p id="gHint">E-posta ve şifrenle giriş yap.</p>
     <input id="lEmail" type="email" inputmode="email" autocomplete="username" placeholder="E-posta" required>
     <input id="lPass" type="password" autocomplete="current-password" placeholder="Şifre" required>
+    <label class="terms" id="termsRow" hidden><input type="checkbox" id="lTerms"><span><a href="/sozlesme" target="_blank" rel="noopener">Kullanım Sözleşmesini</a> okudum ve kabul ediyorum.</span></label>
     <button id="lBtn" type="submit">Giriş yap</button>
     <div class="gerr" id="lErr" role="alert"></div>
     <div class="gok" id="lOk" role="status"></div>
@@ -179,7 +183,7 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
   <header>
     <h1>Kalem Cevap</h1>
     <p>PDF ya da ödev fotoğrafı yükle. Cevaplar kalemle yazılmış gibi eklenir. İstersen önce düzeltir, sonra indirirsin.</p>
-    <div class="acct" id="acct" hidden><span><b id="acctMail"></b></span><span id="acctDays"></span><span id="acctUse"></span><a id="adminLink" href="/panel" hidden style="color:var(--accent)">Panel</a><button type="button" id="logout">Çıkış</button></div>
+    <div class="acct" id="acct" hidden><span><b id="acctMail"></b></span><span id="acctDays"></span><span id="acctUse"></span><a href="/sozlesme" style="color:var(--muted)">Sözleşme</a><a id="adminLink" href="/panel" hidden style="color:var(--accent)">Panel</a><button type="button" id="logout">Çıkış</button></div>
   </header>
 
   <section class="card" aria-label="Ne yapılsın">
@@ -408,6 +412,7 @@ function setGate(m){
   $("gHint").textContent = m === "login" ? "E-posta ve şifrenle giriş yap." : "E-posta ve bir şifre belirle. Ödemen onaylanınca hesabın açılır.";
   $("lBtn").textContent = m === "login" ? "Giriş yap" : "Kayıt ol";
   $("lPass").autocomplete = m === "login" ? "current-password" : "new-password";
+  $("termsRow").hidden = m !== "reg";
   $("lErr").textContent = ""; $("lOk").textContent = "";
 }
 $("gtLogin").onclick = () => setGate("login");
@@ -416,8 +421,9 @@ $("loginForm").addEventListener("submit", async e => {
   e.preventDefault();
   $("lBtn").disabled = true; $("lErr").textContent = ""; $("lOk").textContent = "";
   if (GMODE === "reg"){
+    if (!$("lTerms").checked){ $("lErr").textContent = "Kayıt için Kullanım Sözleşmesini kabul etmelisin."; $("lBtn").disabled = false; return; }
     try {
-      const r = await fetch("/api/register", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({email: $("lEmail").value, password: $("lPass").value})});
+      const r = await fetch("/api/register", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({email: $("lEmail").value, password: $("lPass").value, accepted: true})});
       const j = await r.json().catch(() => ({}));
       if (!r.ok){ $("lErr").textContent = j.message || "Kayıt olunamadı."; return; }
       $("lPass").value = ""; setGate("login"); $("lOk").textContent = j.message || "Kaydın alındı.";

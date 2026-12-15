@@ -11,7 +11,7 @@ export async function onRequest({ request, env, params }) {
 
   if (path === "members" && method === "GET") {
     const { results } = await env.DB.prepare(
-      `SELECT m.email, m.status, m.expires_at, m.device_limit, m.daily_limit, m.note, m.disabled, m.created_at,
+      `SELECT m.email, m.status, m.terms_accepted_at, m.expires_at, m.device_limit, m.daily_limit, m.note, m.disabled, m.created_at,
         (SELECT COUNT(*) FROM devices d WHERE d.email = m.email) AS devices,
         (SELECT MAX(last_seen) FROM devices d WHERE d.email = m.email) AS last_seen,
         (SELECT count FROM usage u WHERE u.email = m.email AND u.day = ?) AS used_today

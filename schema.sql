@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS members (
   daily_limit INTEGER NOT NULL DEFAULT 60,
   note TEXT DEFAULT '',
   disabled INTEGER NOT NULL DEFAULT 0,
+  terms_accepted_at INTEGER,             -- sozlesmeyi kabul ettigi an (ms)
   status TEXT NOT NULL DEFAULT 'active', -- pending: odeme bekliyor, active: acik
   created_at INTEGER NOT NULL
 );
