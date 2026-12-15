@@ -1,4 +1,4 @@
-import { json, hashPassword, safeEqual, normEmail, randomHex, sha256, sessionCookie, tooMany, clearAttempts } from "../_lib.js";
+import { adminEmail, json, hashPassword, safeEqual, normEmail, randomHex, sha256, sessionCookie, tooMany, clearAttempts } from "../_lib.js";
 
 // POST {email, password, deviceId, label}
 export async function onRequestPost({ request, env }) {
@@ -11,9 +11,18 @@ export async function onRequestPost({ request, env }) {
   if (await tooMany(env, "login:" + ip, 10) || await tooMany(env, "login:" + email, 8))
     return json({ error: "too_many", message: "Çok fazla deneme. 15 dakika sonra tekrar dene." }, 429);
 
-  const m = await env.DB.prepare("SELECT * FROM members WHERE email = ?").bind(email).first();
+  let m = await env.DB.prepare("SELECT * FROM members WHERE email = ?").bind(email).first();
+  // Yonetici hesabi ilk giriste ADMIN_PASSWORD ile kendiliginden olusur.
+  const apw = env.ADMIN_PASSWORD || "";
+  if (!m && email === adminEmail(env) && apw.length >= 8 && safeEqual(password, apw)) {
+    const { hash, salt } = await hashPassword(apw);
+    await env.DB.prepare("INSERT INTO members (email, pass_hash, pass_salt, expires_at, device_limit, daily_limit, note, created_at) VALUES (?, ?, ?, ?, 5, 1000, 'Yönetici', ?)")
+      .bind(email, hash, salt, Date.now() + 100 * 365 * 86400e3, Date.now()).run();
+    m = await env.DB.prepare("SELECT * FROM members WHERE email = ?").bind(email).first();
+  }
   const check = m ? await hashPassword(password, m.pass_salt) : await hashPassword(password);
   if (!m || !safeEqual(check.hash, m.pass_hash)) return json({ error: "wrong", message: "E-posta ya da şifre yanlış." }, 401);
+  if (m.status === "pending") return json({ error: "pending", message: "Kaydın alındı. Ödemen onaylanınca giriş yapabilirsin." }, 403);
   if (m.disabled) return json({ error: "disabled", message: "Bu hesap kapatılmış." }, 403);
   if (m.expires_at < Date.now()) return json({ error: "expired", message: "Üyeliğinin süresi dolmuş. Yenilemek için satıcıyla konuş." }, 403);
 
@@ -22,15 +31,15 @@ export async function onRequestPost({ request, env }) {
   if (!known) {
     const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM devices WHERE email = ?").bind(email).first();
     if (n >= m.device_limit)
-      return json({ error: "device_limit", message: "Bu hesap başka bir cihaza bağlı. Yeni cihaz için satıcıdan cihaz sıfırlama iste." }, 403);
+      return json({ error: "device_limit", message: "Bu hesap " + m.device_limit + " cihazda açık. Yeni cihaz için satıcıdan cihaz sıfırlama iste." }, 403);
     await env.DB.prepare("INSERT INTO devices (email, device_id, label, first_seen, last_seen) VALUES (?, ?, ?, ?, ?)")
       .bind(email, deviceId, label, now, now).run();
   }
 
-  // Ayni anda tek oturum: yeni giris eski oturumlari kapatir.
+  // Her cihazda tek oturum. Izinli cihazlar ayni anda acik kalabilir.
   const token = randomHex(32);
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM sessions WHERE email = ?").bind(email),
+    env.DB.prepare("DELETE FROM sessions WHERE email = ? AND device_id = ?").bind(email, deviceId),
     env.DB.prepare("INSERT INTO sessions (token_hash, email, device_id, created_at, last_seen) VALUES (?, ?, ?, ?, ?)")
       .bind(await sha256(token), email, deviceId, now, now),
     env.DB.prepare("UPDATE devices SET last_seen = ? WHERE email = ? AND device_id = ?").bind(now, email, deviceId),

@@ -50,10 +50,10 @@ export async function currentUser(env, request) {
   if (!token) return null;
   const th = await sha256(token);
   const row = await env.DB.prepare(
-    `SELECT s.email, s.device_id, s.last_seen, m.expires_at, m.daily_limit, m.disabled
+    `SELECT s.email, s.device_id, s.last_seen, m.expires_at, m.daily_limit, m.disabled, m.status
      FROM sessions s JOIN members m ON m.email = s.email WHERE s.token_hash = ?`).bind(th).first();
   if (!row) return null;
-  if (row.disabled) return { ...row, blocked: "disabled" };
+  if (row.disabled || row.status === "pending") return { ...row, blocked: row.disabled ? "disabled" : "pending" };
   if (row.expires_at < Date.now()) return { ...row, blocked: "expired" };
   const dev = await env.DB.prepare("SELECT 1 FROM devices WHERE email = ? AND device_id = ?").bind(row.email, row.device_id).first();
   if (!dev) { await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(th).run(); return null; }
@@ -71,7 +71,10 @@ export async function usedToday(env, email) {
   return r ? r.count : 0;
 }
 
-export function isAdmin(env, request) {
-  const pw = env.ADMIN_PASSWORD || "";
-  return pw.length >= 8 && safeEqual(request.headers.get("x-admin-password"), pw);
+export const adminEmail = (env) => normEmail(env.ADMIN_EMAIL || "aliefeertem11@gmail.com");
+
+// Yonetici: ADMIN_EMAIL ile giris yapmis, suresi dolmamis oturum.
+export async function isAdmin(env, request) {
+  const u = await currentUser(env, request);
+  return !!(u && !u.blocked && u.email === adminEmail(env));
 }

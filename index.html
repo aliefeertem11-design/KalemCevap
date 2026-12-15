@@ -38,6 +38,10 @@ body{margin:0;background:var(--desk);color:var(--ui);font-family:var(--sans);fon
 .gate button{font:inherit;font-weight:600;padding:12px;border-radius:10px;border:0;background:var(--accent);color:#fff;min-height:46px;cursor:pointer}
 :root[data-theme="dark"] .gate button{color:#10161c}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .gate button{color:#10161c}}
+.gtabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--desk);border-radius:10px;padding:4px}
+.gate .gtabs button{background:none;color:var(--muted);min-height:40px;padding:8px}
+.gate .gtabs button[aria-selected="true"]{background:var(--card);color:var(--ui);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.gate .gok{color:var(--ok);font-size:.9rem}
 .gate .gerr{color:var(--err);font-size:.88rem;min-height:1.2em}
 .acct{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:.6rem;font-size:.85rem;color:var(--muted)}
 .acct b{color:var(--ui);font-weight:500}
@@ -162,18 +166,20 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
 <div class="gate" id="gate" hidden>
   <form id="loginForm" autocomplete="on">
     <h2>Kalem Cevap</h2>
-    <p>Satıcından aldığın e-posta ve şifreyle giriş yap.</p>
+    <div class="gtabs" role="tablist"><button type="button" id="gtLogin" aria-selected="true">Giriş yap</button><button type="button" id="gtReg" aria-selected="false">Kayıt ol</button></div>
+    <p id="gHint">E-posta ve şifrenle giriş yap.</p>
     <input id="lEmail" type="email" inputmode="email" autocomplete="username" placeholder="E-posta" required>
     <input id="lPass" type="password" autocomplete="current-password" placeholder="Şifre" required>
     <button id="lBtn" type="submit">Giriş yap</button>
     <div class="gerr" id="lErr" role="alert"></div>
+    <div class="gok" id="lOk" role="status"></div>
   </form>
 </div>
 <div class="wrap">
   <header>
     <h1>Kalem Cevap</h1>
     <p>PDF ya da ödev fotoğrafı yükle. Cevaplar kalemle yazılmış gibi eklenir. İstersen önce düzeltir, sonra indirirsin.</p>
-    <div class="acct" id="acct" hidden><span><b id="acctMail"></b></span><span id="acctDays"></span><span id="acctUse"></span><button type="button" id="logout">Çıkış</button></div>
+    <div class="acct" id="acct" hidden><span><b id="acctMail"></b></span><span id="acctDays"></span><span id="acctUse"></span><a id="adminLink" href="/panel" hidden style="color:var(--accent)">Panel</a><button type="button" id="logout">Çıkış</button></div>
   </header>
 
   <section class="card" aria-label="Ne yapılsın">
@@ -386,17 +392,39 @@ async function loadMe(){
   try {
     const r = await fetch("/api/me", {credentials:"same-origin"});
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.user){ showGate(j.error === "expired" ? "Üyeliğinin süresi dolmuş. Yenilemek için satıcınla konuş." : j.error === "disabled" ? "Bu hesap kapatılmış." : ""); return; }
+    if (!r.ok || !j.user){ showGate(j.error === "expired" ? "Üyeliğinin süresi dolmuş. Yenilemek için satıcınla konuş." : j.error === "disabled" ? "Bu hesap kapatılmış." : j.error === "pending" ? "Ödemen onaylanınca giriş yapabilirsin." : ""); return; }
     const u = j.user, days = Math.max(0, Math.ceil((u.expires_at - Date.now())/86400000));
     $("gate").hidden = true; $("acct").hidden = false;
     $("acctMail").textContent = u.email;
     $("acctDays").textContent = days + " gün kaldı";
     $("acctUse").textContent = "Bugün " + u.used_today + "/" + u.daily_limit;
+    $("adminLink").hidden = !u.admin;
   } catch { showGate("Bağlantı kurulamadı. İnternetini kontrol et."); }
 }
+let GMODE = "login";
+function setGate(m){
+  GMODE = m;
+  $("gtLogin").setAttribute("aria-selected", m === "login"); $("gtReg").setAttribute("aria-selected", m === "reg");
+  $("gHint").textContent = m === "login" ? "E-posta ve şifrenle giriş yap." : "E-posta ve bir şifre belirle. Ödemen onaylanınca hesabın açılır.";
+  $("lBtn").textContent = m === "login" ? "Giriş yap" : "Kayıt ol";
+  $("lPass").autocomplete = m === "login" ? "current-password" : "new-password";
+  $("lErr").textContent = ""; $("lOk").textContent = "";
+}
+$("gtLogin").onclick = () => setGate("login");
+$("gtReg").onclick = () => setGate("reg");
 $("loginForm").addEventListener("submit", async e => {
   e.preventDefault();
-  $("lBtn").disabled = true; $("lErr").textContent = "";
+  $("lBtn").disabled = true; $("lErr").textContent = ""; $("lOk").textContent = "";
+  if (GMODE === "reg"){
+    try {
+      const r = await fetch("/api/register", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({email: $("lEmail").value, password: $("lPass").value})});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok){ $("lErr").textContent = j.message || "Kayıt olunamadı."; return; }
+      $("lPass").value = ""; setGate("login"); $("lOk").textContent = j.message || "Kaydın alındı.";
+    } catch { $("lErr").textContent = "Bağlantı kurulamadı."; }
+    finally { $("lBtn").disabled = false; }
+    return;
+  }
   try {
     const r = await fetch("/api/login", {method:"POST", credentials:"same-origin", headers:{"content-type":"application/json"},
       body: JSON.stringify({email: $("lEmail").value, password: $("lPass").value, deviceId: deviceId(), label: (navigator.userAgent||"").slice(0,80)})});

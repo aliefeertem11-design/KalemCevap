@@ -1,11 +1,11 @@
-import { json, currentUser, usedToday, getCookie, sha256, sessionCookie } from "../_lib.js";
+import { adminEmail, json, currentUser, usedToday, getCookie, sha256, sessionCookie } from "../_lib.js";
 
 // GET: giris yapan kisi. DELETE: cikis.
 export async function onRequestGet({ request, env }) {
   const u = await currentUser(env, request);
   if (!u) return json({ user: null }, 401);
   if (u.blocked) return json({ user: null, error: u.blocked }, 403);
-  return json({ user: { email: u.email, expires_at: u.expires_at, daily_limit: u.daily_limit, used_today: await usedToday(env, u.email) } });
+  return json({ user: { email: u.email, expires_at: u.expires_at, daily_limit: u.daily_limit, used_today: await usedToday(env, u.email), admin: u.email === adminEmail(env) } });
 }
 
 export async function onRequestDelete({ request, env }) {

@@ -4,10 +4,11 @@ CREATE TABLE IF NOT EXISTS members (
   pass_hash TEXT NOT NULL,
   pass_salt TEXT NOT NULL,
   expires_at INTEGER NOT NULL,          -- ms, bu tarihten sonra giris kapanir
-  device_limit INTEGER NOT NULL DEFAULT 1,
+  device_limit INTEGER NOT NULL DEFAULT 2,
   daily_limit INTEGER NOT NULL DEFAULT 60,
   note TEXT DEFAULT '',
   disabled INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active', -- pending: odeme bekliyor, active: acik
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS devices (

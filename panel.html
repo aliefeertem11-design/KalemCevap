@@ -37,25 +37,32 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 <div class="wrap">
   <h1>Kalem Cevap · Panel</h1>
 
-  <form class="card" id="auth">
+  <form class="card" id="auth" hidden>
     <h2>Yönetici girişi</h2>
-    <label>Yönetici şifresi<input id="apw" type="password" autocomplete="current-password" required></label>
+    <label>E-posta<input id="aEmail" type="email" inputmode="email" autocomplete="username" value="aliefeertem11@gmail.com" required></label>
+    <label>Şifre<input id="apw" type="password" autocomplete="current-password" required></label>
     <div class="row"><button class="main" type="submit">Gir</button><span class="msg" id="aMsg"></span></div>
   </form>
 
   <div id="app" hidden>
     <div class="card">
       <div class="stats" id="stats"></div>
-      <div class="row"><button type="button" id="test">Gemini'yi test et</button><button type="button" id="out">Panelden çık</button><span class="msg" id="tMsg"></span></div>
+      <div class="row"><button type="button" id="test">Gemini'yi test et</button><a href="/" style="color:var(--accent);align-self:center">Siteye dön</a><button type="button" id="out">Çıkış</button><span class="msg" id="tMsg"></span></div>
+    </div>
+
+    <div class="card" id="pendCard" style="margin-top:16px;border-color:var(--warn)" hidden>
+      <div class="row" style="justify-content:space-between"><h2>Ödeme bekleyenler</h2>
+        <label style="flex-direction:row;align-items:center;gap:8px">Onaylanınca süre<select id="pDays" style="width:auto"><option value="7">7 gün</option><option value="30" selected>30 gün</option><option value="90">90 gün</option><option value="365">1 yıl</option></select></label></div>
+      <div id="pend"></div>
     </div>
 
     <form class="card" id="add" style="margin-top:16px">
-      <h2>Yeni müşteri ekle</h2>
+      <h2>Elle müşteri ekle</h2>
       <div class="grid">
         <label>E-posta<input id="nEmail" type="email" inputmode="email" required></label>
         <label>Şifre<div class="row" style="flex-wrap:nowrap"><input id="nPass" required minlength="6"><button type="button" id="gen" aria-label="Rastgele şifre üret">Üret</button></div></label>
         <label>Süre<select id="nDays"><option value="7">7 gün</option><option value="30" selected>30 gün</option><option value="90">90 gün</option><option value="180">180 gün</option><option value="365">1 yıl</option></select></label>
-        <label>Cihaz sayısı<select id="nDev"><option>1</option><option>2</option><option>3</option></select></label>
+        <label>Cihaz sayısı<select id="nDev"><option>1</option><option selected>2</option><option>3</option></select></label>
         <label>Günlük hak<input id="nDaily" type="number" min="1" max="1000" value="60"></label>
         <label>Not<input id="nNote" placeholder="Örn. 9-B, 200 TL nakit"></label>
       </div>
@@ -74,18 +81,21 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 {
 const $ = id => document.getElementById(id);
 const DAY = 86400000;
-let PW = "", MEMBERS = [];
-try { PW = sessionStorage.getItem("kc-admin") || ""; } catch {}
+let MEMBERS = [];
+function deviceId(){
+  try { let d = localStorage.getItem("kc-device"); if (!d){ d = [...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,"0")).join(""); localStorage.setItem("kc-device", d); } return d; }
+  catch { return "nostore" + Math.random().toString(16).slice(2).padEnd(16,"0"); }
+}
 
 async function api(path, opts = {}) {
-  const r = await fetch("/api/admin/" + path, { ...opts, headers: { "content-type": "application/json", "x-admin-password": PW, ...(opts.headers || {}) } });
+  const r = await fetch("/api/admin/" + path, { ...opts, credentials: "same-origin", headers: { "content-type": "application/json", ...(opts.headers || {}) } });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) { logout(); throw new Error(j.error || "Yetki yok."); }
   if (!r.ok) throw new Error(j.error || ("Hata " + r.status));
   return j;
 }
 function say(el, t, kind) { $(el).textContent = t || ""; $(el).className = "msg " + (kind || ""); }
-function logout() { PW = ""; try { sessionStorage.removeItem("kc-admin"); } catch {} $("app").hidden = true; $("auth").hidden = false; }
+function logout() { $("app").hidden = true; $("auth").hidden = false; }
 const fmt = ms => new Date(ms).toLocaleDateString("tr-TR", { day: "numeric", month: "short", year: "numeric" });
 const ago = ms => { if (!ms) return "hiç girmedi"; const m = Math.round((Date.now() - ms) / 60000); return m < 60 ? m + " dk önce" : m < 1440 ? Math.round(m / 60) + " sa önce" : Math.round(m / 1440) + " gün önce"; };
 
@@ -94,11 +104,14 @@ async function load() {
   MEMBERS = j.members || [];
   $("auth").hidden = true; $("app").hidden = false;
   const now = Date.now();
+  const PEND = MEMBERS.filter(m => m.status === "pending");
+  MEMBERS = MEMBERS.filter(m => m.status !== "pending");
+  renderPending(PEND);
   const active = MEMBERS.filter(m => !m.disabled && m.expires_at > now).length;
   const soon = MEMBERS.filter(m => !m.disabled && m.expires_at > now && m.expires_at - now < 5 * DAY).length;
   const todayUse = MEMBERS.reduce((n, m) => n + (m.used_today || 0), 0);
   $("stats").innerHTML = "";
-  [["Aktif üye", active], ["5 günde bitecek", soon], ["Toplam üye", MEMBERS.length], ["Bugünkü kullanım", todayUse]].forEach(([k, v]) => {
+  [["Ödeme bekleyen", PEND.length], ["Aktif üye", active], ["5 günde bitecek", soon], ["Toplam üye", MEMBERS.length], ["Bugünkü kullanım", todayUse]].forEach(([k, v]) => {
     const d = document.createElement("div"); const b = document.createElement("b"); b.textContent = v; d.append(b, k); $("stats").append(d);
   });
   render();
@@ -132,19 +145,42 @@ function render() {
   }
 }
 
+function renderPending(list) {
+  $("pendCard").hidden = !list.length;
+  const P = $("pend"); P.textContent = "";
+  for (const m of list) {
+    const box = document.createElement("div"); box.className = "m";
+    const h = document.createElement("div"); h.className = "mh";
+    const mail = document.createElement("span"); mail.className = "mail"; mail.textContent = m.email;
+    const when = document.createElement("span"); when.className = "meta"; when.textContent = "Kayıt " + ago(m.created_at).replace("hiç girmedi", "");
+    h.append(mail, when);
+    const row = document.createElement("div"); row.className = "row";
+    const yes = document.createElement("button"); yes.type = "button"; yes.className = "main"; yes.textContent = "Ödendi";
+    const no = document.createElement("button"); no.type = "button"; no.className = "danger"; no.textContent = "Ödenmedi";
+    yes.onclick = async () => { yes.disabled = no.disabled = true; try { await api("approve", { method: "POST", body: JSON.stringify({ email: m.email, days: $("pDays").value }) }); await load(); } catch (e) { alert(e.message); yes.disabled = no.disabled = false; } };
+    no.onclick = async () => { if (!confirm(m.email + " kaydı silinsin mi?")) return; yes.disabled = no.disabled = true; try { await api("reject", { method: "POST", body: JSON.stringify({ email: m.email }) }); await load(); } catch (e) { alert(e.message); yes.disabled = no.disabled = false; } };
+    row.append(yes, no); box.append(h, row); P.append(box);
+  }
+}
+
 function genPass() {
   const a = "abcdefghjkmnpqrstuvwxyz23456789", r = crypto.getRandomValues(new Uint8Array(8));
   return [...r].map(x => a[x % a.length]).join("");
 }
 
 $("auth").addEventListener("submit", async e => {
-  e.preventDefault(); PW = $("apw").value; say("aMsg", "");
-  try { await load(); try { sessionStorage.setItem("kc-admin", PW); } catch {} $("apw").value = ""; }
-  catch (err) { say("aMsg", err.message, "err"); }
+  e.preventDefault(); say("aMsg", "");
+  try {
+    const r = await fetch("/api/login", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: $("aEmail").value, password: $("apw").value, deviceId: deviceId(), label: "panel" }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.message || "Giriş yapılamadı.");
+    $("apw").value = ""; await load();
+  } catch (err) { say("aMsg", err.message, "err"); }
 });
 $("gen").onclick = () => { $("nPass").value = genPass(); };
 $("q").oninput = render;
-$("out").onclick = logout;
+$("out").onclick = async () => { try { await fetch("/api/me", { method: "DELETE", credentials: "same-origin" }); } catch {} logout(); };
 $("test").onclick = async () => { say("tMsg", "Deneniyor..."); try { const j = await api("test"); say("tMsg", j.message + (j.ms ? " (" + j.ms + " ms)" : ""), j.ok ? "ok" : "err"); } catch (e) { say("tMsg", e.message, "err"); } };
 $("add").addEventListener("submit", async e => {
   e.preventDefault(); say("nMsg", "");
@@ -160,6 +196,7 @@ $("add").addEventListener("submit", async e => {
 });
 $("copyShare").onclick = async () => { try { await navigator.clipboard.writeText($("shareBox").textContent); $("copyShare").textContent = "Kopyalandı"; setTimeout(() => $("copyShare").textContent = "Mesajı kopyala", 1500); } catch { say("nMsg", "Kopyalanamadı, metni elle seç.", "err"); } };
 $("nPass").value = genPass();
-if (PW) load().catch(() => logout());
+setInterval(() => { if (!$("app").hidden && document.visibilityState === "visible") load().catch(() => {}); }, 30000);
+load().catch(e => { logout(); if (!/yönetici/i.test(e.message)) say("aMsg", e.message, "err"); });
 }
 </script>

@@ -1,24 +1,17 @@
-// Yonetim paneli API'si. Her istekte "x-admin-password" basligi ADMIN_PASSWORD ile ayni olmali.
-import { json, isAdmin, hashPassword, normEmail, today, tooMany, clearAttempts } from "../../_lib.js";
+// Yonetim paneli API'si. Sadece ADMIN_EMAIL hesabiyla giris yapmis kisi kullanabilir.
+import { adminEmail, json, isAdmin, hashPassword, normEmail, today } from "../../_lib.js";
 
 const DAY = 86400e3;
 
 export async function onRequest({ request, env, params }) {
-  const ip = request.headers.get("cf-connecting-ip") || "x";
-  const lim = await env.DB.prepare("SELECT count, window_start FROM attempts WHERE key = ?").bind("admin:" + ip).first();
-  if (lim && lim.count >= 6 && Date.now() - lim.window_start < 15 * 60e3) return json({ error: "Çok fazla hatalı deneme. 15 dakika bekle." }, 429);
-  if (!isAdmin(env, request)) {
-    await tooMany(env, "admin:" + ip, 6);
-    return json({ error: "Yönetici şifresi yanlış." }, 401);
-  }
-  if (lim) await clearAttempts(env, "admin:" + ip);
+  if (!(await isAdmin(env, request))) return json({ error: "Panel için yönetici hesabıyla giriş yap." }, 401);
 
   const path = (params.path || []).join("/");
   const method = request.method;
 
   if (path === "members" && method === "GET") {
     const { results } = await env.DB.prepare(
-      `SELECT m.email, m.expires_at, m.device_limit, m.daily_limit, m.note, m.disabled, m.created_at,
+      `SELECT m.email, m.status, m.expires_at, m.device_limit, m.daily_limit, m.note, m.disabled, m.created_at,
         (SELECT COUNT(*) FROM devices d WHERE d.email = m.email) AS devices,
         (SELECT MAX(last_seen) FROM devices d WHERE d.email = m.email) AS last_seen,
         (SELECT count FROM usage u WHERE u.email = m.email AND u.day = ?) AS used_today
@@ -39,12 +32,13 @@ export async function onRequest({ request, env, params }) {
     const days = Math.max(1, Math.min(3650, parseInt(b.days) || 30));
     await env.DB.prepare(
       "INSERT INTO members (email, pass_hash, pass_salt, expires_at, device_limit, daily_limit, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(email, hash, salt, Date.now() + days * DAY, clampInt(b.device_limit, 1, 5, 1), clampInt(b.daily_limit, 1, 1000, 60), String(b.note || "").slice(0, 200), Date.now()).run();
+      .bind(email, hash, salt, Date.now() + days * DAY, clampInt(b.device_limit, 1, 5, 2), clampInt(b.daily_limit, 1, 1000, 60), String(b.note || "").slice(0, 200), Date.now()).run();
     return json({ ok: true });
   }
 
   if (path === "members" && method === "PATCH") {
     const email = normEmail(b.email);
+    if (email === adminEmail(env) && (b.disabled || b.add_days < 0)) return json({ error: "Yönetici hesabı kapatılamaz." }, 400);
     const m = await env.DB.prepare("SELECT * FROM members WHERE email = ?").bind(email).first();
     if (!m) return json({ error: "Üye bulunamadı." }, 404);
     const q = [];
@@ -73,8 +67,24 @@ export async function onRequest({ request, env, params }) {
     return json({ ok: true });
   }
 
+  if (path === "approve" && method === "POST") {
+    const email = normEmail(b.email);
+    const days = clampInt(b.days, 1, 3650, 30);
+    const r = await env.DB.prepare("UPDATE members SET status = 'active', disabled = 0, expires_at = ? WHERE email = ? AND status = 'pending'")
+      .bind(Date.now() + days * DAY, email).run();
+    if (!r.meta.changes) return json({ error: "Bekleyen kayıt bulunamadı." }, 404);
+    return json({ ok: true });
+  }
+
+  if (path === "reject" && method === "POST") {
+    const email = normEmail(b.email);
+    await env.DB.prepare("DELETE FROM members WHERE email = ? AND status = 'pending'").bind(email).run();
+    return json({ ok: true });
+  }
+
   if (path === "members" && method === "DELETE") {
     const email = normEmail(new URL(request.url).searchParams.get("email"));
+    if (email === adminEmail(env)) return json({ error: "Yönetici hesabı silinemez." }, 400);
     await env.DB.batch([
       env.DB.prepare("DELETE FROM sessions WHERE email = ?").bind(email),
       env.DB.prepare("DELETE FROM devices WHERE email = ?").bind(email),
