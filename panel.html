@@ -32,6 +32,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .tag{font-size:.78rem;padding:2px 8px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
 .tag.ok{color:var(--ok)}.tag.warn{color:var(--warn)}.tag.err{color:var(--err)}
 .meta{color:var(--muted);font-size:.85rem;display:flex;flex-wrap:wrap;gap:4px 14px}
+.job{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;border-top:1px solid var(--line);padding:9px 0}
+.job:first-child{border-top:0}
+.job .nm{font-weight:500;overflow-wrap:anywhere}
+.job .when{color:var(--muted);font-size:.85rem;white-space:nowrap;text-align:right}
+.job .who{color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}
+.job .md{font-size:.75rem;padding:1px 8px;border-radius:99px;border:1px solid var(--line);justify-self:end;white-space:nowrap}
+.md.ans{color:#8db7df;border-color:#8db7df}.md.check{color:var(--ok);border-color:var(--ok)}.md.quiz{color:var(--warn);border-color:var(--warn)}
 .share{white-space:pre-wrap;background:#12161a;border:1px dashed var(--line);border-radius:9px;padding:10px;font-size:.9rem}
 </style>
 <div class="wrap">
@@ -75,6 +82,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       <div class="row" style="justify-content:space-between"><h2>Müşteriler</h2><input id="q" placeholder="Ara" style="max-width:220px"></div>
       <div id="list"></div>
     </div>
+
+    <div class="card" id="jobsCard" style="margin-top:16px">
+      <div class="row" style="justify-content:space-between"><h2>İşlem geçmişi</h2>
+        <div class="row"><span class="msg" id="jFilter"></span><button type="button" id="jAll" hidden>Hepsini göster</button></div></div>
+      <div id="jobs"></div>
+    </div>
   </div>
 </div>
 <script>
@@ -115,7 +128,27 @@ async function load() {
     const d = document.createElement("div"); const b = document.createElement("b"); b.textContent = v; d.append(b, k); $("stats").append(d);
   });
   render();
+  loadJobs();
 }
+
+let JOBF = "";
+const MODE = { ans: "Cevapla", check: "Kontrol", quiz: "Kart" };
+async function loadJobs() {
+  const j = await api("jobs" + (JOBF ? "?email=" + encodeURIComponent(JOBF) : ""));
+  const box = $("jobs"); box.textContent = "";
+  $("jFilter").textContent = JOBF ? JOBF + " için" : "Son 200 işlem";
+  $("jAll").hidden = !JOBF;
+  if (!j.jobs.length) { const p = document.createElement("p"); p.style.color = "var(--muted)"; p.textContent = "Henüz işlem yok."; box.append(p); return; }
+  for (const x of j.jobs) {
+    const r = document.createElement("div"); r.className = "job";
+    const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = (x.name || "Adsız dosya") + (x.pages ? " · " + x.pages + " sayfa" : "");
+    const when = document.createElement("span"); when.className = "when"; when.textContent = new Date(x.at).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const who = document.createElement("span"); who.className = "who"; who.textContent = x.email;
+    const md = document.createElement("span"); md.className = "md " + (MODE[x.mode] ? x.mode : "ans"); md.textContent = MODE[x.mode] || x.mode;
+    r.append(nm, when, who, md); box.append(r);
+  }
+}
+$("jAll").onclick = () => { JOBF = ""; loadJobs().catch(() => {}); };
 
 function render() {
   const q = $("q").value.trim().toLowerCase(), now = Date.now();
@@ -138,6 +171,9 @@ function render() {
     btn("+30 gün", () => api("members", { method: "PATCH", body: JSON.stringify({ email: m.email, add_days: 30 }) }));
     btn("+7 gün", () => api("members", { method: "PATCH", body: JSON.stringify({ email: m.email, add_days: 7 }) }));
     btn("Cihazı sıfırla", () => api("members", { method: "PATCH", body: JSON.stringify({ email: m.email, reset_devices: true }) }));
+    const hb = document.createElement("button"); hb.type = "button"; hb.textContent = "Geçmiş";
+    hb.onclick = () => { JOBF = m.email; loadJobs().catch(e => alert(e.message)); $("jobsCard").scrollIntoView({ behavior: "smooth" }); };
+    row.append(hb);
     btn("Şifre değiştir", async () => { const p = prompt(m.email + " için yeni şifre (en az 6 karakter):", genPass()); if (!p) return; await api("members", { method: "PATCH", body: JSON.stringify({ email: m.email, password: p }) }); alert("Yeni şifre: " + p); });
     btn(m.disabled ? "Aç" : "Kapat", () => api("members", { method: "PATCH", body: JSON.stringify({ email: m.email, disabled: !m.disabled }) }));
     btn("Sil", async () => { if (!confirm(m.email + " silinsin mi? Bu geri alınamaz.")) throw new Error("İptal edildi."); await api("members?email=" + encodeURIComponent(m.email), { method: "DELETE" }); }, "danger");

@@ -78,6 +78,14 @@ export async function onRequestPost({ request, env }) {
     return new Response(JSON.stringify({ error: "quota", message: "Bugünkü kullanım hakkın doldu. Yarın tekrar dene." }), { status: 429, headers: { "content-type": "application/json" } });
   }
 
+  // İşlem geçmişi: her dosya için bir kez (sayfa ilk isteği gönderirken "job" ekler)
+  const job = body.job && typeof body.job === "object" ? body.job : null;
+  if (job) {
+    const mode = ["ans", "check", "quiz"].includes(job.mode) ? job.mode : "ans";
+    await env.DB.prepare("INSERT INTO jobs (email, at, mode, name, pages) VALUES (?, ?, ?, ?, ?)")
+      .bind(u.email, Date.now(), mode, String(job.name || "").slice(0, 120), Math.max(0, Math.min(500, parseInt(job.pages) || 0))).run().catch(() => {});
+  }
+
   const parts = [
     ...images.filter(s => typeof s === "string").map(data => ({ inline_data: { mime_type: "image/jpeg", data } })),
     { text: prompt + "\n\nYanıtın sadece JSON olsun. Başka metin yazma." },

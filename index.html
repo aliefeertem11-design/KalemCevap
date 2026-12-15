@@ -127,6 +127,11 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
 .ans.off{opacity:.25;text-decoration:line-through}
 .ans.drag{cursor:grabbing;background:rgba(47,93,138,.14)}
 .ans .mk{position:absolute;font-family:var(--sans);font-weight:700}
+.mf{display:inline-flex;flex-direction:column;align-items:center;vertical-align:-.34em;font-size:.64em;line-height:.92;margin:0 .08em}
+.mf>span:first-child{border-bottom:.09em solid currentColor;padding:0 .14em}
+.mf>span:last-child{padding:0 .14em}
+.ms{font-size:.6em;vertical-align:.75em;line-height:0}
+.mr>span{border-top:.07em solid currentColor;padding-left:.05em}
 .alist{display:flex;flex-direction:column;gap:6px;list-style:none;margin:0;padding:0}
 .alist li{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.5rem .7rem}
 .alist li input{margin-top:.25rem;width:18px;height:18px;flex:none;accent-color:var(--ui)}
@@ -568,7 +573,8 @@ function measurer(key){
   if (MEAS[key]) return MEAS[key];
   const f = fontkit.create(fontBytes(key));
   const cs = f.characterSet.slice();
-  return MEAS[key] = { widthOfTextAtSize: (t, s) => f.layout(String(t)).advanceWidth / f.unitsPerEm * s, getCharacterSet: () => cs };
+  const raw = (t, s) => f.layout(String(t)).advanceWidth / f.unitsPerEm * s;
+  return MEAS[key] = { widthOfTextAtSize: (t, s) => hasMath(t) ? mathWidth(t, s, raw) : raw(t, s), getCharacterSet: () => cs };
 }
 ["caveat","kalam","patrick"].forEach(k => {
   try { const ff = new FontFace("KC-" + k, fontBytes(k).buffer); ff.load().then(x => document.fonts.add(x)).catch(()=>{}); } catch {}
@@ -1132,6 +1138,16 @@ function drawHand(page, font, text, vx, vy, size, conv, color, opacity, tilt, na
         x += fw + space; used += fw + space;
       }
     }
+    if (hasMath(w)){
+      const raw = (t, z) => font.widthOfTextAtSize(t, z);
+      const L = layoutMath(parseMath(w), s, raw);
+      for (const o of L.ops){
+        if (o.t === "text"){ const q = conv(x + o.x, vy + dy + o.y); page.drawText(o.s, {x: q.x, y: q.y, size: o.size*q.k, font, color: rgb(...color), opacity}); }
+        else { const a = conv(x + o.x1, vy + dy + o.y1), b = conv(x + o.x2, vy + dy + o.y2); page.drawLine({start: {x: a.x, y: a.y}, end: {x: b.x, y: b.y}, thickness: o.w*a.k, color: rgb(...color), opacity, lineCap: PDFLib.LineCapStyle ? PDFLib.LineCapStyle.Round : undefined}); }
+      }
+      x += L.w + space*(natural ? 0.92 + rnd()*0.2 : 1);
+      return;
+    }
     const p = conv(x, vy + dy);
     page.drawText(w, {x: p.x, y: p.y, size: s*p.k, font, color: rgb(...color), opacity, rotate: degrees(rot)});
     x += font.widthOfTextAtSize(w, s) + space*(natural ? 0.92 + rnd()*0.2 : 1);
@@ -1290,7 +1306,8 @@ function answerEl(it, pg, color, fam){
   el.style.color = color;
   el.style.fontFamily = fam;
   el.style.transform = "rotate(" + (-(it.tilt||0)) + "deg)";
-  el.textContent = it.lines.join("\n");
+  if (it.lines.some(hasMath)){ el.textContent = ""; it.lines.forEach((l, i) => { if (i) el.append("\n"); el.append(mathHTML(l)); }); }
+  else el.textContent = it.lines.join("\n");
   if (it.kind === "check"){
     const mk = document.createElement("span"); mk.className = "mk";
     mk.textContent = it.mark === "ok" ? "✓" : it.mark === "x" ? "✗" : "?";
@@ -1476,6 +1493,7 @@ $("go").addEventListener("click", async () => {
       P.done = 0; setStage("read");
       d.info = await readPdf(d.bytes, (p, n) => { setPct(1 + 12*p/n); detail("Sayfa " + p + " / " + n); });
       P.pages = d.info.pages.length;
+      PENDING_JOB = {name: String(d.name || "").slice(0, 120), mode: RUNMODE, pages: d.info.pages.length};
       const allText = d.info.pages.map(p => p.lines.map(l => l.text).join(" ")).join(" ");
       const hasText = allText.replace(/[\s\d\W]/g, "").length > 40;
       const maxImgs = Math.max(1, 10 - refs.length);
@@ -1575,12 +1593,14 @@ async function blobToB64(b){
   for (let i=0; i<buf.length; i+=0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i+0x8000));
   return btoa(s);
 }
+let PENDING_JOB = null;
 async function askAI(prompt, {images, signal, onText, tier}){
+  const job = PENDING_JOB; PENDING_JOB = null;
   const imgs = images ? await Promise.all([...images].map(blobToB64)) : [];
   const res = await fetch("/api/answer", {
     method:"POST", signal,
     credentials:"same-origin", headers:{"content-type":"application/json"},
-    body: JSON.stringify({prompt, images: imgs, tier})
+    body: JSON.stringify({prompt, images: imgs, tier, job})
   }).catch(e => { throw {code: e && e.name === "AbortError" ? "cancelled" : "network"}; });
   if (res.status === 401) throw {code:"need_login"};
   if (res.status === 403) { loadMe(); throw {code:"need_login"}; }
@@ -1623,10 +1643,10 @@ function cleanLine(s, math){
   s = s.replace(/\s+\./g,".").replace(/\.{2,}/g,".").replace(/\s{2,}/g," ").replace(/^\.+/,"").trim();
   return s;
 }
-const plainMath = t => String(t || "").replace(/[\u{1D400}-\u{1D7FF}\u2070-\u209F]/gu, c => c.normalize("NFKC")).replace(/[−–]/g, "-").replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/·/g, "x").replace(/[×]/g, "x").replace(/÷/g, "/");
+const plainMath = t => normMath(String(t || "").replace(/[\u{1D400}-\u{1D7FF}]/gu, c => c.normalize("NFKC")).replace(/[⁰¹⁴-⁹]/g, c => "^" + c.normalize("NFKC")).replace(/[−–]/g, "-").replace(/·/g, "×"));
 function clean(s){
   const raw = plainMath(s);
-  const math = /[=+×÷^]|\d\s*[-\/*]\s*\d/.test(raw);
+  const math = /[=+×÷^√≤≥≠≈π]|\d\s*[-\/*]\s*\d/.test(raw);
   const lines = raw.split(/\n+/).map(l => cleanLine(l, math)).filter(Boolean);
   if (!lines.length) return "";
   const last = lines.length-1;
@@ -1736,12 +1756,113 @@ function analyze(pg, x0, x1, top, bottom){
   return {rules, bands, inkAbove};
 }
 
-const SWAP = {"√":"kök ","π":"pi","≤":"<=","≥":">=","∞":"sonsuz","−":"-","·":"x","…":"."};
+/* ---------- math notation: stacked fractions, powers, roots and symbols the fonts lack ---------- */
+const MATH_SYMS = "≤≥≠≈π√∞→∠";
+const OPND = String.raw`(?:\d+(?:[.,]\d+)?[a-zçğıöşü]?|[a-zA-Zçğıöşü]|\([^()]{1,40}\))`;
+const RE_FRAC = new RegExp(`(${OPND}(?:\\^${OPND})?)\\/(${OPND}(?:\\^${OPND})?)`, "g");
+const hasMath = t => /[\/^≤≥≠≈π√∞→∠]/.test(t) && (/\S\/\S|\^|[≤≥≠≈π√∞→∠]/.test(t));
+// AI'nin yazdığı matematiği normalleştirir: 12 / 3 -> 12/3, <= -> ≤, sqrt(x) -> √(x), 3 * 4 -> 3 × 4
+function normMath(s){
+  return String(s)
+    .replace(/(√|\^|\/)\(([^()]{1,40})\)/g, (m, a, b) => a + "(" + b.replace(/\s+/g, "") + ")")
+    .replace(/\(([^()]{1,40})\)(?=\s*\/)/g, (m, b) => "(" + b.replace(/\s+/g, "") + ")")
+    .replace(/(\d|\))\s*\*\s*(\d|\()/g, "$1 × $2")
+    .replace(/(\d)\s+x\s+(\d)/g, "$1 × $2")
+    .replace(/<=/g, "≤").replace(/>=/g, "≥").replace(/!=|=\/=/g, "≠")
+    .replace(/\b(?:sqrt|kök|kok)\s*\(/gi, "√(").replace(/\bpi\b/g, "π")
+    .replace(new RegExp(`(^|[\\s=(+−-])(${OPND})\\s+\\/\\s+(${OPND})(?=$|[\\s=)+−-])`, "g"), "$1$2/$3");
+}
+function parseMath(s){
+  // returns list of nodes: {t:"txt",s} {t:"frac",n,d} {t:"sup",b,e} {t:"sqrt",c} {t:"sym",c}
+  const out = []; let i = 0, buf = "";
+  const flush = () => { if (buf) { out.push({t: "txt", s: buf}); buf = ""; } };
+  const strip = x => (/^\(.*\)$/.test(x) ? x.slice(1, -1) : x).replace(/\s*([+×=])\s*/g, " $1 ").trim();
+  while (i < s.length){
+    const rest = s.slice(i);
+    RE_FRAC.lastIndex = 0;
+    const fm = new RegExp("^" + RE_FRAC.source).exec(rest);
+    const prev = i ? s[i-1] : " ", after = fm ? rest[fm[0].length] || " " : " ";
+    if (fm && !/[\p{L}\d.\/]/u.test(prev) && !/[\p{L}\d\/]/u.test(after)){
+      flush(); out.push({t: "frac", n: parseMath(strip(fm[1])), d: parseMath(strip(fm[2]))}); i += fm[0].length; continue;
+    }
+    const ch = s[i];
+    if (ch === "√"){
+      const m = new RegExp("^√(" + OPND + ")").exec(rest);
+      if (m){ flush(); out.push({t: "sqrt", c: parseMath(strip(m[1]))}); i += m[0].length; continue; }
+    }
+    if (ch === "^"){
+      const m = new RegExp("^\\^(" + OPND + "|-?\\d+)").exec(rest);
+      if (m){ flush(); out.push({t: "sup", e: parseMath(strip(m[1]))}); i += m[0].length; continue; }
+    }
+    if ("≤≥≠≈π∞→∠".includes(ch)){ flush(); out.push({t: "sym", c: ch}); i++; continue; }
+    buf += ch; i++;
+  }
+  flush();
+  return out;
+}
+// Lays out nodes at size s. measure(text, size) -> width. Returns {w, ops} with y relative to baseline (down is +).
+function layoutMath(nodes, s, measure){
+  const ops = []; let x = 0;
+  const L = (x1, y1, x2, y2) => ops.push({t: "line", x1, y1, x2, y2, w: Math.max(0.5, s*0.065)});
+  const P = pts => { for (let k = 0; k + 1 < pts.length; k++) L(pts[k][0], pts[k][1], pts[k+1][0], pts[k+1][1]); };
+  const sub = (list, size, dx, dy) => { const r = layoutMath(list, size, measure); r.ops.forEach(o => ops.push(o.t === "text" ? {...o, x: o.x + dx, y: o.y + dy} : {...o, x1: o.x1 + dx, x2: o.x2 + dx, y1: o.y1 + dy, y2: o.y2 + dy})); return r.w; };
+  for (const n of nodes){
+    if (n.t === "txt"){ ops.push({t: "text", s: n.s, x, y: 0, size: s}); x += measure(n.s, s); }
+    else if (n.t === "frac"){
+      // kompakt kesir: normal satır yüksekliğine sığar, alt ve üst satırlarla çakışmaz
+      const fs = s*0.64, wn = layoutMath(n.n, fs, measure).w, wd = layoutMath(n.d, fs, measure).w;
+      const W = Math.max(wn, wd) + s*0.2, x0 = x + s*0.05;
+      sub(n.n, fs, x0 + (W - wn)/2, -s*0.37);
+      sub(n.d, fs, x0 + (W - wd)/2, s*0.22);
+      L(x0, -s*0.29, x0 + W, -s*0.3);
+      x += W + s*0.12;
+    }
+    else if (n.t === "sup"){ const w = sub(n.e, s*0.6, x + s*0.03, -s*0.45); x += w + s*0.06; }
+    else if (n.t === "sqrt"){
+      const cw = layoutMath(n.c, s, measure).w;
+      P([[x, -s*0.28], [x + s*0.1, -s*0.33], [x + s*0.26, s*0.06], [x + s*0.42, -s*0.86], [x + s*0.56 + cw, -s*0.88]]);
+      sub(n.c, s, x + s*0.5, 0); x += cw + s*0.62;
+    }
+    else if (n.t === "sym"){
+      const a = x + s*0.08, b = x + s*0.52, m = -s*0.32;
+      switch (n.c){
+        case "≤": P([[b, m - s*0.22], [a, m], [b, m + s*0.22]]); L(a, m + s*0.34, b, m + s*0.34); break;
+        case "≥": P([[a, m - s*0.22], [b, m], [a, m + s*0.22]]); L(a, m + s*0.34, b, m + s*0.34); break;
+        case "≠": L(a, m - s*0.1, b, m - s*0.1); L(a, m + s*0.1, b, m + s*0.1); L(b - s*0.08, m - s*0.32, a + s*0.08, m + s*0.32); break;
+        case "≈": for (const dy of [-s*0.1, s*0.12]) P([[a, m + dy + s*0.04], [a + s*0.11, m + dy - s*0.05], [a + s*0.22, m + dy + s*0.03], [a + s*0.33, m + dy + s*0.07], [b, m + dy - s*0.04]]); break;
+        case "π": L(a - s*0.02, -s*0.5, b + s*0.03, -s*0.54); P([[a + s*0.13, -s*0.51], [a + s*0.12, -s*0.2], [a + s*0.07, 0]]); P([[b - s*0.12, -s*0.53], [b - s*0.13, -s*0.12], [b - s*0.04, 0]]); break;
+        case "∞": { const pts = []; for (let k = 0; k <= 16; k++){ const t = k/16*Math.PI*2; pts.push([x + s*0.32 + Math.sin(t)*s*0.24, m + Math.sin(t)*Math.cos(t)*s*0.28]); } P(pts); break; }
+        case "→": L(a, m, b, m); P([[b - s*0.15, m - s*0.13], [b, m], [b - s*0.15, m + s*0.13]]); break;
+        case "∠": P([[b, m - s*0.32], [a, s*0.0], [b + s*0.04, 0]]); break;
+      }
+      x += s*0.64;
+    }
+  }
+  return {w: x, ops};
+}
+const mathWidth = (t, s, measure) => layoutMath(parseMath(t), s, measure).w;
+// HTML version for the editor (same look, built from spans).
+function mathHTML(t){
+  const frag = document.createDocumentFragment();
+  const build = (nodes, parent) => {
+    for (const n of nodes){
+      if (n.t === "txt") parent.append(n.s);
+      else if (n.t === "frac"){ const f = document.createElement("span"); f.className = "mf"; const a = document.createElement("span"), b = document.createElement("span"); build(n.n, a); build(n.d, b); f.append(a, b); parent.append(f); }
+      else if (n.t === "sup"){ const e = document.createElement("sup"); e.className = "ms"; build(n.e, e); parent.append(e); }
+      else if (n.t === "sqrt"){ const r = document.createElement("span"); r.className = "mr"; const c = document.createElement("span"); build(n.c, c); r.append("√", c); parent.append(r); }
+      else parent.append(n.c);
+    }
+  };
+  build(parseMath(t), frag);
+  return frag;
+}
+
+const SWAP = {"−":"-","·":"×","…":"."};
 function safeText(font, s){
   s = plainMath(s);
   let charset = CS.get(font); if (!charset){ charset = new Set(font.getCharacterSet()); CS.set(font, charset); }
   s = [...s].map(ch => SWAP[ch] ?? ch).join("");
-  return [...s].map(ch => ch === "\n" || charset.has(ch.codePointAt(0)) ? ch : (ch==="İ"?"I":" ")).join("");
+  return [...s].map(ch => ch === "\n" || charset.has(ch.codePointAt(0)) || MATH_SYMS.includes(ch) ? ch : (ch==="İ"?"I":" ")).join("");
 }
 function wrap(font, text, size, width){
   const out = [];
@@ -2022,7 +2143,7 @@ function rules(){
   return `Sen bir öğrencisin ve sorulara kalemle cevap yazıyorsun.
 Cevap uzunluğu: ${L.t}
 Yazı seviyesi ${lvl}: ${LEVELS[lvl]}
-Matematik ve sayısal sorularda: ${L.m} Matematik cevapları sözel sorulardan biraz daha uzun olabilir. Her işlem adımını ayrı satıra yaz. Satır ayırmak için \\n kullan. = + - x / sembollerini kullanabilirsin.
+Matematik ve sayısal sorularda: ${L.m} Matematik cevapları sözel sorulardan biraz daha uzun olabilir. Her işlem adımını ayrı satıra yaz. Satır ayırmak için \\n kullan. Matematiği defterde yazıldığı gibi yaz: kesirleri boşluksuz a/b biçiminde yaz, örnek 3/4 ya da (x+1)/2. Kesirler alt alta çizilir. Üs için x^2, kök için √16 ya da √(x+1) yaz. Çarpma için ×, bölme için kesir ya da ÷ kullan. ≤ ≥ ≠ ≈ π ° ± sembollerini doğrudan kullan. LaTeX ya da \\frac yazma.
 Genel kurallar:
 - Belgedeki her soruyu bul ve cevapla. Soru numarasını belgedeki gibi kullan.
 - İnsan gibi yaz. Doğal ve sade. "Cevap" gibi kalıplar yok. Soruyu tekrar etme.

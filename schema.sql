@@ -45,3 +45,14 @@ CREATE TABLE IF NOT EXISTS hand (
   data TEXT NOT NULL,          -- el yazisi cizimleri (JSON)
   updated_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  at INTEGER NOT NULL,             -- islem zamani (ms)
+  mode TEXT NOT NULL,              -- ans: cevapla, check: kontrol, quiz: kart
+  name TEXT DEFAULT '',            -- dosya adi
+  pages INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS jobs_email_at ON jobs(email, at);
+CREATE INDEX IF NOT EXISTS jobs_at ON jobs(at);

@@ -90,9 +90,21 @@ export async function onRequest({ request, env, params }) {
       env.DB.prepare("DELETE FROM devices WHERE email = ?").bind(email),
       env.DB.prepare("DELETE FROM usage WHERE email = ?").bind(email),
       env.DB.prepare("DELETE FROM hand WHERE email = ?").bind(email),
+      env.DB.prepare("DELETE FROM jobs WHERE email = ?").bind(email),
       env.DB.prepare("DELETE FROM members WHERE email = ?").bind(email),
     ]);
     return json({ ok: true });
+  }
+
+  if (path === "jobs" && method === "GET") {
+    const u = new URL(request.url);
+    const email = normEmail(u.searchParams.get("email") || "");
+    const limit = clampInt(u.searchParams.get("limit"), 1, 500, 200);
+    const q = email
+      ? env.DB.prepare("SELECT email, at, mode, name, pages FROM jobs WHERE email = ? ORDER BY at DESC LIMIT ?").bind(email, limit)
+      : env.DB.prepare("SELECT email, at, mode, name, pages FROM jobs ORDER BY at DESC LIMIT ?").bind(limit);
+    const { results } = await q.all();
+    return json({ jobs: results });
   }
 
   if (path === "test" && method === "GET") {
