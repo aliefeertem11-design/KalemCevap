@@ -89,6 +89,7 @@ export async function onRequest({ request, env, params }) {
       env.DB.prepare("DELETE FROM sessions WHERE email = ?").bind(email),
       env.DB.prepare("DELETE FROM devices WHERE email = ?").bind(email),
       env.DB.prepare("DELETE FROM usage WHERE email = ?").bind(email),
+      env.DB.prepare("DELETE FROM hand WHERE email = ?").bind(email),
       env.DB.prepare("DELETE FROM members WHERE email = ?").bind(email),
     ]);
     return json({ ok: true });

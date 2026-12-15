@@ -165,6 +165,93 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
 .sample .ln:last-of-type{margin-bottom:14px}
 .sample .h{position:absolute;left:4px;bottom:1px;font-family:var(--hand);color:#141414;font-size:20px;line-height:1;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .sample .gap{height:12px}
+
+/* ===== yenilenmis gorunum ===== */
+:root{--accent:#2446a8;--accent2:#3b6ae0;--paperline:rgba(59,106,224,.10);--shadow:0 1px 2px rgba(20,30,60,.06),0 8px 24px -12px rgba(20,30,60,.18)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--accent:#8fb0ff;--accent2:#6f95f2;--paperline:rgba(143,176,255,.07);--shadow:0 1px 2px rgba(0,0,0,.3),0 10px 28px -14px rgba(0,0,0,.6)}}
+:root[data-theme="dark"]{--accent:#8fb0ff;--accent2:#6f95f2;--paperline:rgba(143,176,255,.07);--shadow:0 1px 2px rgba(0,0,0,.3),0 10px 28px -14px rgba(0,0,0,.6)}
+body{background:var(--desk);overflow-x:clip}
+.topbar{position:sticky;top:0;z-index:15;background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.topbar .in{max-width:980px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.logo{font-family:var(--hand);font-size:1.75rem;font-weight:600;line-height:1;color:var(--ui);text-decoration:none;display:flex;align-items:center;gap:8px;margin-right:auto}
+.logo svg{width:26px;height:26px;color:var(--accent)}
+.acct{margin:0;gap:8px}
+.acct .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:4px 10px;background:var(--card);white-space:nowrap}
+.acct .pill i{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block}
+.acct a,.acct button{min-height:34px;border-radius:99px!important;display:inline-flex;align-items:center;gap:6px;padding:4px 12px!important;text-decoration:none}
+.acct #adminLink{background:var(--accent);color:#fff!important;border:0}
+:root[data-theme="dark"] .acct #adminLink{color:#0d1530!important}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .acct #adminLink{color:#0d1530!important}}
+#handBtn{position:relative}
+#handBtn[data-state="none"]::after,#handBtn[data-state="part"]::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:#e5a23a}
+.hero{background:linear-gradient(180deg,transparent 0 31px,var(--paperline) 31px 32px) 0 0/100% 32px,var(--card);border-bottom:1px solid var(--line)}
+.hero .in{max-width:980px;margin:0 auto;padding:clamp(24px,5vw,56px) 16px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(20px,4vw,48px);align-items:center}
+.hero h1{font-family:var(--hand);font-size:clamp(3rem,8vw,4.6rem);line-height:.95;margin:0;font-weight:600;color:var(--ui)}
+.hero h1 u{text-decoration:none;background:linear-gradient(transparent 70%,color-mix(in srgb,var(--accent2) 30%,transparent) 70%)}
+.hero p{margin:.9rem 0 0;color:var(--muted);font-size:1.05rem;max-width:44ch}
+.hero .feats{display:flex;flex-wrap:wrap;gap:8px;margin-top:1.1rem;padding:0;list-style:none}
+.hero .feats li{border:1px solid var(--line);background:var(--desk);border-radius:99px;padding:5px 12px;font-size:.85rem;color:var(--ui)}
+.hero .sample{transform:rotate(1.2deg);max-width:420px;justify-self:end;width:100%}
+@media (max-width:760px){.hero .in{grid-template-columns:1fr}.hero .sample{justify-self:stretch;max-width:none;transform:none}}
+@media (max-width:600px){.hero .sample{display:none}.hero .in{padding-block:22px}.acct a[href="/sozlesme"]{display:none}}
+.wrap{max-width:820px;gap:18px;padding-block:28px 110px}
+.card{border-radius:16px;box-shadow:var(--shadow);padding:18px 20px}
+.stephead{display:flex;align-items:center;gap:10px;font-weight:600;font-size:1.02rem;margin:4px 0 -4px}
+.stephead span{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;display:inline-grid;place-items:center;font-size:.85rem;flex:none}
+:root[data-theme="dark"] .stephead span{color:#0d1530}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .stephead span{color:#0d1530}}
+.seg label{border-radius:14px;padding:.8rem .9rem;gap:4px;transition:border-color .15s,background .15s}
+.seg label svg{width:22px;height:22px;color:var(--accent);margin-bottom:2px}
+.seg input:checked+label{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.chips input:checked+label{background:var(--accent);border-color:var(--accent);color:#fff}
+:root[data-theme="dark"] .chips input:checked+label{color:#0d1530}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .chips input:checked+label{color:#0d1530}}
+.drop{background:var(--card);border-color:color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:16px;padding:22px;box-shadow:var(--shadow)}
+.drop .pdficon{color:var(--accent)}
+.drop:hover,.drop.over{background:color-mix(in srgb,var(--accent) 6%,var(--card))}
+.gobar{position:sticky;bottom:0;z-index:10;margin:0 -16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,transparent,var(--desk) 30%)}
+#go{font-size:1.05rem;padding:.9rem 1.6rem;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));border:0;color:#fff;box-shadow:0 8px 20px -10px var(--accent);min-width:220px}
+:root[data-theme="dark"] #go{color:#0d1530}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #go{color:#0d1530}}
+@media (max-width:520px){#go{flex:1}}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+:root[data-theme="dark"] .btn.primary{color:#0d1530}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.primary{color:#0d1530}}
+.fill{background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.gate{background:linear-gradient(180deg,transparent 0 31px,var(--paperline) 31px 32px) 0 0/100% 32px,var(--desk)}
+.gate form{box-shadow:var(--shadow);border-radius:20px;padding:26px}
+.gate h2{font-size:2.8rem}
+.gate button{background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.flash .back.hand-on{font-size:0;color:transparent}
+.qhand{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border:1px dashed var(--line);border-radius:12px;padding:10px 12px}
+.qhand span{flex:1;min-width:180px;font-size:.88rem;color:var(--muted)}
+
+/* el yazisi ekrani */
+body.hw-open{overflow:hidden}
+.hw{position:fixed;inset:0;z-index:60;background:rgba(10,16,32,.55);display:flex;align-items:center;justify-content:center;padding:12px}
+.hw[hidden]{display:none}
+.hw-in{width:min(560px,100%);max-height:100%;overflow:auto;background:var(--card);border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.35);padding:18px 18px 22px;display:flex;flex-direction:column;gap:12px}
+.hw-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.hw-top b{font-size:1.05rem}
+.hw-sub{margin-left:10px;color:var(--muted);font-variant-numeric:tabular-nums;font-size:.9rem}
+.hw h3{margin:4px 0 0;font-size:1.25rem}
+.hw p{margin:0;color:var(--ui)}
+.hw-small{font-size:.86rem;color:var(--muted)!important}
+.hw-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.hw-row .primary{margin-left:auto}
+.hw-demo canvas{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+.hw-bar{height:8px;border-radius:99px;background:var(--track);overflow:hidden}
+.hw-bar div{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .3s}
+.hw-prompt{display:flex;align-items:baseline;gap:12px}
+.hw-ch{font-family:var(--sans);font-size:3rem;line-height:1;font-weight:600;min-width:1ch}
+.hw-rep{color:var(--muted);font-variant-numeric:tabular-nums}
+.hw-pad{width:min(100%,420px);margin:0 auto}
+.hw-pad canvas{width:100%;display:block;border-radius:14px;border:1px solid var(--line);touch-action:none;cursor:crosshair;background:#fffdf8}
+.hw-grid{display:flex;flex-wrap:wrap;gap:4px}
+.hwc{min-width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ui);font:500 .95rem var(--sans);cursor:pointer}
+.hwc.part{border-color:#e5a23a}
+.hwc.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);border-color:var(--ok)}
+.hwc.on{outline:2px solid var(--accent);outline-offset:1px}
 </style>
 
 <div class="gate" id="gate">
@@ -181,22 +268,48 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
     <p class="gsmall" id="gForgot">Şifreni unuttuysan satıcına yaz, yeni şifre verir.</p>
   </form>
 </div>
-<div class="wrap">
-  <header>
-    <h1>Kalem Cevap</h1>
+<div class="topbar"><div class="in">
+  <a class="logo" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4L8 20H4v-4z"/><path d="M14 6l4 4"/></svg>Kalem Cevap</a>
+  <div class="acct" id="acct" hidden>
+    <span class="pill"><i></i><b id="acctMail"></b></span>
+    <span class="pill" id="acctDays"></span>
+    <span class="pill" id="acctUse"></span>
+    <button type="button" class="btn small" id="handBtn" data-state="none">El yazım</button>
+    <a id="adminLink" href="/panel" hidden>Panel</a>
+    <a href="/sozlesme" class="btn small">Sözleşme</a>
+    <button type="button" class="btn small" id="logout">Çıkış</button>
+  </div>
+</div></div>
+<section class="hero"><div class="in">
+  <div>
+    <h1>Kalem <u>Cevap</u></h1>
     <p>PDF ya da ödev fotoğrafı yükle. Cevaplar kalemle yazılmış gibi eklenir. İstersen önce düzeltir, sonra indirirsin.</p>
-    <div class="acct" id="acct" hidden><span><b id="acctMail"></b></span><span id="acctDays"></span><span id="acctUse"></span><a href="/sozlesme" style="color:var(--muted)">Sözleşme</a><a id="adminLink" href="/panel" hidden style="color:var(--accent)">Panel</a><button type="button" id="logout">Çıkış</button></div>
-  </header>
+    <ul class="feats"><li>Cevapla</li><li>Kontrol et</li><li>Çalışma kartı</li><li>Kendi el yazınla kartlar</li></ul>
+  </div>
+  <div class="sample" id="sample">
+    <span class="tag">Örnek</span>
+    <h3>Çalışma Kâğıdı</h3>
+    <p class="q">1. Fotosentez nedir? Kısaca açıklayınız.</p>
+    <div class="ln"><span class="h">Bitkinin ışık enerjisiyle kendi besinini üretmesidir.</span></div>
+    <div class="ln"></div>
+    <div class="gap"></div>
+    <p class="q">2. 3x + 5 = 17 denklemini çözünüz.</p>
+    <div class="ln"><span class="h">3x = 17 - 5 = 12</span></div>
+    <div class="ln"><span class="h">x = 12 / 3 = 4.</span></div>
+  </div>
+</div></section>
+<div class="wrap">
 
+  <div class="stephead"><span>1</span>Ne yapılsın</div>
   <section class="card" aria-label="Ne yapılsın">
-    <div class="lbl" style="margin:0">Ne yapılsın</div>
     <div class="seg">
-      <input type="radio" name="mode" id="m-ans" value="ans" checked><label for="m-ans"><b>Cevapla</b><span>Cevapları ödevin üstüne yazar</span></label>
-      <input type="radio" name="mode" id="m-check" value="check"><label for="m-check"><b>Kontrol et</b><span>Senin cevaplarını işaretler, ipucu verir</span></label>
-      <input type="radio" name="mode" id="m-quiz" value="quiz"><label for="m-quiz"><b>Çalışma kartı</b><span>Konudan kart ve test hazırlar</span></label>
+      <input type="radio" name="mode" id="m-ans" value="ans" checked><label for="m-ans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4L8 20H4v-4z"/></svg><b>Cevapla</b><span>Cevapları ödevin üstüne yazar</span></label>
+      <input type="radio" name="mode" id="m-check" value="check"><label for="m-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><b>Kontrol et</b><span>Senin cevaplarını işaretler, ipucu verir</span></label>
+      <input type="radio" name="mode" id="m-quiz" value="quiz"><label for="m-quiz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></svg><b>Çalışma kartı</b><span>Konudan kart ve test hazırlar</span></label>
     </div>
   </section>
 
+  <div class="stephead"><span>2</span>Dosyanı yükle</div>
   <label class="drop" id="drop" for="file">
     <svg class="pdficon" viewBox="0 0 42 52" aria-hidden="true"><path d="M3 2h25l11 11v37H3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M28 2v11h11" fill="none" stroke="currentColor" stroke-width="2"/><text x="21" y="38" text-anchor="middle" font-size="10" font-weight="600" fill="currentColor" font-family="sans-serif">PDF</text></svg>
     <div class="txt">
@@ -215,6 +328,7 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
     <ul class="files" id="refList"></ul>
   </details>
 
+  <div class="stephead"><span>3</span>Ayarlar</div>
   <section class="card settings" aria-label="Ayarlar">
     <fieldset data-for="ans">
       <legend>Metin uzunluğu</legend>
@@ -281,7 +395,7 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
     <label class="check"><input type="checkbox" id="scribble" checked><span>Daha insan gibi yaz <span class="hint">Satırlar hafif dalgalanır. Ara sıra bir kelime karalanıp düzeltilir.</span></span></label>
   </section>
 
-  <div class="row">
+  <div class="row gobar">
     <button class="btn primary" id="go" disabled>Cevapla</button>
     <button class="btn" id="stop" hidden>Durdur</button>
     <span class="msg" id="msg" role="status"></span>
@@ -346,20 +460,10 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
       <p class="msg" id="tMsg"></p>
       <div class="row"><button class="btn primary" id="tNext" hidden>Sonraki soru</button><button class="btn" id="tRestart" hidden>Yeniden başla</button></div>
     </div>
+    <div class="qhand"><span id="qHandTxt">Kartları kendi el yazınla PDF olarak indir.</span><button class="btn small primary" id="qHandPdf">El yazımla PDF</button></div>
     <div class="row"><button class="btn small" id="qCopy">Kartları metin olarak kopyala</button></div>
   </section>
 
-  <div class="sample" id="sample">
-    <span class="tag">Örnek</span>
-    <h3>Çalışma Kâğıdı</h3>
-    <p class="q">1. Fotosentez nedir? Kısaca açıklayınız.</p>
-    <div class="ln"><span class="h">Bitkinin ışık enerjisiyle kendi besinini üretmesidir.</span></div>
-    <div class="ln"></div>
-    <div class="gap"></div>
-    <p class="q">2. 3x + 5 = 17 denklemini çözünüz.</p>
-    <div class="ln"><span class="h">3x = 17 - 5 = 12</span></div>
-    <div class="ln"><span class="h">x = 12 / 3 = 4.</span></div>
-  </div>
 </div>
 
 <div class="sheet" id="sheet" hidden role="dialog" aria-label="Cevabı düzelt">
@@ -381,6 +485,7 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
 <script src="fonts.js"></script>
+<script src="hand.js"></script>
 <script>
 
 /* ================= Kalem Cevap: app ================= */
@@ -405,6 +510,7 @@ async function loadMe(quiet){
     $("acctDays").textContent = days + " gün kaldı";
     $("acctUse").textContent = "Bugün " + u.used_today + "/" + u.daily_limit;
     $("adminLink").hidden = !u.admin;
+    if (!window.__kcHandInit && window.KCHand){ window.__kcHandInit = true; KCHand.onLogin(); }
   } catch { if (!quiet) showGate("Bağlantı kurulamadı. İnternetini kontrol et."); }
 }
 let GMODE = "login";
@@ -442,7 +548,17 @@ $("loginForm").addEventListener("submit", async e => {
   } catch { $("lErr").textContent = "Bağlantı kurulamadı."; }
   finally { $("lBtn").disabled = false; }
 });
-$("logout").addEventListener("click", async () => { try { await fetch("/api/me", {method:"DELETE", credentials:"same-origin"}); } catch {} showGate(""); });
+$("handBtn").addEventListener("click", () => window.KCHand && KCHand.open());
+document.addEventListener("kchand", () => { if (!$("quiz").hidden && CARDS.length) showCard(); });
+$("qHandPdf").addEventListener("click", async () => {
+  if (!window.KCHand) return;
+  if (!KCHand.ready()){ msg("Önce el yazını öğret. Küçük harflerin hepsi gerekli."); KCHand.open(); return; }
+  const b = $("qHandPdf"); b.disabled = true; b.textContent = "Hazırlanıyor";
+  try { download(await KCHand.cardsPdf(CARDS), "kartlar-el-yazim.pdf"); }
+  catch (e) { console.error(e); msg("PDF hazırlanamadı.", true); }
+  finally { b.disabled = false; b.textContent = "El yazımla PDF"; }
+});
+$("logout").addEventListener("click", async () => { window.__kcHandInit = false; try { await fetch("/api/me", {method:"DELETE", credentials:"same-origin"}); } catch {} showGate(""); });
 loadMe();
 
 /* ---------- fonts: measuring (same numbers as the PDF) and showing in the editor ---------- */
@@ -1295,6 +1411,7 @@ function showCard(){
   const c = CARDS[Q.order[Q.i]]; if (!c) return;
   $("flash").classList.remove("flip");
   $("fFront").textContent = c.soru; $("fBack").textContent = c.cevap;
+  if (window.KCHand) KCHand.paintCard($("fBack"), c.cevap);
   $("qCount").textContent = (Q.i + 1) + " / " + CARDS.length;
 }
 function showTest(){
@@ -1429,7 +1546,6 @@ $("go").addEventListener("click", async () => {
     if (RUNMODE !== "quiz" && !newDocs.some(d => d.items.length)) throw {code: "empty"};
     P.base = 0; P.span = 100; setPct(100); setStage("end"); stopProgress();
     $("peta").textContent = "Tamamlandı";
-    $("sample").hidden = true;
     if (RUNMODE === "quiz"){ CARDS = newCards; detail(CARDS.length + " kart hazır"); showQuiz(); $("quiz").scrollIntoView({behavior: "smooth", block: "start"}); }
     else {
       DOCS = newDocs; CUR = 0; SEL = null;

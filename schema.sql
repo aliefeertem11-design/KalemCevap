@@ -39,3 +39,9 @@ CREATE TABLE IF NOT EXISTS attempts (
   count INTEGER NOT NULL,
   window_start INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS hand (
+  email TEXT PRIMARY KEY,
+  data TEXT NOT NULL,          -- el yazisi cizimleri (JSON)
+  updated_at INTEGER NOT NULL
+);
