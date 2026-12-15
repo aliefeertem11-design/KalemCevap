@@ -127,6 +127,10 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
 .ans.off{opacity:.25;text-decoration:line-through}
 .ans.drag{cursor:grabbing;background:rgba(47,93,138,.14)}
 .ans .mk{position:absolute;font-family:var(--sans);font-weight:700}
+.skipbox{border:2px solid #e0a12e;background:color-mix(in srgb,#e0a12e 14%,var(--card));border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;color:var(--ui)}
+.skipbox b{font-size:1rem}.skipbox ul{margin:0;padding-left:1.2em}.skipbox span{font-size:.86rem;color:var(--muted)}
+.ans.graph{white-space:normal;cursor:move;padding:0}
+.ans.graph svg text{font-family:var(--hand)}
 .mf{display:inline-flex;flex-direction:column;align-items:center;vertical-align:-.34em;font-size:.64em;line-height:.92;margin:0 .08em}
 .mf>span:first-child{border-bottom:.09em solid currentColor;padding:0 .14em}
 .mf>span:last-child{padding:0 .14em}
@@ -424,6 +428,7 @@ body.hw-open{overflow:hidden}
       <span class="score" id="score" hidden></span>
     </div>
     <div class="tabs" id="docTabs" role="tablist"></div>
+    <div class="skipbox" id="skipBox" role="alert" hidden></div>
     <p class="hint" style="margin:0" id="edHint">Yazıya dokun: düzelt. Basılı tutup sürükle: taşı. Listedeki kutucuğu kaldırırsan o cevap yazılmaz.</p>
     <div class="pages" id="edPages"></div>
     <div>
@@ -849,6 +854,11 @@ Kutusu olmayan sorularda "s" sayfa, "l" sorunun SON satırı, "n" cevap alanınd
 Satır cevabı biçimi: {"no":"2","s":1,"l":7,"n":12,"answer":"Bitkinin ışıkla besin üretmesidir."}
 \nBELGE:${docText(info, idx).slice(0, 150000)}` : `\n\nKutusu olmayan sorularda cevabın yazılacağı BOŞ alanı ver. "s" sayfa. "x" sol kenar. "y" üst. "y2" alt. Hepsi 0 ile 1 arası oran. y yukarıdan aşağı.
 Alan biçimi: {"no":"2","s":1,"x":0.1,"y":0.31,"y2":0.4,"answer":"100 derece."}`) +
+    `\n\nGRAFİK: Grafik çizilmesi ya da koordinat düzleminde nokta veya doğru gösterilmesi istenen sorularda "answer" yerine "grafik" ver.
+Biçim: {"no":"5","s":1,"x":0.12,"y":0.5,"x2":0.48,"y2":0.82,"grafik":{"f":["2x+1"],"xmin":-5,"xmax":5,"ymin":-5,"ymax":5,"eksen":true,"noktalar":[[0,1],[2,5]]}}
+x y x2 y2 çizim alanının kutusu, 0 ile 1 arası oran, resme göre. Sayfada hazır bir koordinat düzlemi varsa kutu tam olarak düzlemin çizgili alanı olsun, aralıklar düzlemin üstündeki sayılarla aynı olsun ve "eksen":false yaz. Hazır düzlem yoksa boş bir alan seç ve "eksen":true yaz.
+"f" x'e bağlı ifadeler: + - * / ^ ( ) sqrt abs sin cos kullan. Örnek "x^2-4", "-x/2+3". Doğru parçası için "dogrular":[[x1,y1,x2,y2]] ver. Grafikle birlikte yazılı bir cevap da gerekiyorsa aynı "no" ile ayrı bir answer nesnesi ver.
+YAPILAMAYAN GÖREVLER: Poster, podcast, video, sunum, maket, deney, resim ya da çizim yapma, fotoğraf çekme, el işi, sözlü sunum, grup çalışması gibi kâğıda yazılamayan görevlerde "answer" verme. Bunun yerine {"no":"7","yapilamaz":"Poster hazırlamanı istiyor."} ver. "yapilamaz" kısa ve Türkçe olsun, görevin ne istediğini söylesin.` +
     (explain ? `\nHer cevaba "neden" alanı da ekle. Cevabın neden doğru olduğunu Türkçe 1 ya da 2 kısa cümleyle açıkla. Bu açıklama ödeve yazılmayacak.` : "") +
     `\nSadece JSON dizisi döndür.`;
   return {prompt, kn};
@@ -1107,9 +1117,173 @@ function planChecks(info, list, font){
   return items;
 }
 function rewrap(it, doc){
+  if (it.kind === "graph") return;
   const font = measurer(doc.font);
   if (it.page < 0){ it.lines = null; return; }
   it.lines = it.stack ? Array.from(safeText(font, it.text).replace(/\s+/g, "")) : wrap(font, safeText(font, it.text), it.size, it.maxW);
+}
+
+/* ---------- graphs: safe expression parser + pen-style drawing ---------- */
+// "2x+1", "x^2-3", "y = 3(x-1)", "sqrt(x)", "-x/2+4" -> function x => y (eval kullanmaz)
+function compileExpr(src){
+  let s = String(src || "").toLowerCase().replace(/\s+/g, "").replace(/^(y|f\(x\))=/, "").replace(/×|·/g, "*").replace(/÷/g, "/").replace(/−/g, "-").replace(/,/g, ".").replace(/√/g, "sqrt").replace(/π/g, "pi");
+  if (!s || s.length > 80) return null;
+  const toks = []; let i = 0;
+  while (i < s.length){
+    const c = s[i];
+    if (/[0-9.]/.test(c)){ let j = i; while (j < s.length && /[0-9.]/.test(s[j])) j++; toks.push({t: "n", v: parseFloat(s.slice(i, j))}); i = j; continue; }
+    if (/[a-z]/.test(c)){ let j = i; while (j < s.length && /[a-z]/.test(s[j])) j++; const w = s.slice(i, j);
+      const fns = ["sqrt", "abs", "sin", "cos", "tan", "log", "ln", "exp"];
+      // "2xsqrt" gibi bitişik yazımları parçala
+      let k = 0; while (k < w.length){ const f = fns.find(f => w.startsWith(f, k)); if (f){ toks.push({t: "f", v: f}); k += f.length; } else if (w.startsWith("pi", k)){ toks.push({t: "n", v: Math.PI}); k += 2; } else if (w[k] === "x"){ toks.push({t: "x"}); k++; } else if (w[k] === "e"){ toks.push({t: "n", v: Math.E}); k++; } else return null; }
+      i = j; continue; }
+    if ("+-*/^()".includes(c)){ toks.push({t: c}); i++; continue; }
+    return null;
+  }
+  // örtük çarpma: 2x, 3(, )(, x(, )x, 2sqrt
+  const t2 = [];
+  for (const tk of toks){ const p = t2[t2.length - 1]; if (p && (p.t === "n" || p.t === "x" || p.t === ")") && (tk.t === "n" || tk.t === "x" || tk.t === "(" || tk.t === "f")) t2.push({t: "*"}); t2.push(tk); }
+  let p = 0;
+  const peek = () => t2[p], eat = t => (t2[p] && t2[p].t === t) ? t2[p++] : null;
+  const F = {sqrt: Math.sqrt, abs: Math.abs, sin: Math.sin, cos: Math.cos, tan: Math.tan, log: Math.log10, ln: Math.log, exp: Math.exp};
+  function prim(){
+    const tk = peek(); if (!tk) throw 0;
+    if (eat("-")){ const a = pow(); return x => -a(x); }
+    if (eat("+")) return pow();
+    if (tk.t === "n"){ p++; const v = tk.v; return () => v; }
+    if (tk.t === "x"){ p++; return x => x; }
+    if (tk.t === "f"){ p++; const fn = F[tk.v]; let a; if (eat("(")){ a = sum(); if (!eat(")")) throw 0; } else a = pow(); return x => fn(a(x)); }
+    if (eat("(")){ const a = sum(); if (!eat(")")) throw 0; return a; }
+    throw 0;
+  }
+  function pow(){ const a = prim(); if (eat("^")){ const b = pow(); return x => Math.pow(a(x), b(x)); } return a; }
+  function prod(){ let a = pow(); for (;;){ if (eat("*")){ const l = a, r = pow(); a = x => l(x)*r(x); } else if (eat("/")){ const l = a, r = pow(); a = x => l(x)/r(x); } else return a; } }
+  function sum(){ let a = prod(); for (;;){ if (eat("+")){ const l = a, r = prod(); a = x => l(x)+r(x); } else if (eat("-")){ const l = a, r = prod(); a = x => l(x)-r(x); } else return a; } }
+  try { const f = sum(); if (p !== t2.length) return null; f(1); return f; } catch { return null; }
+}
+const num = (v, d) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
+function graphSpec(g){
+  g = g || {};
+  let fs = Array.isArray(g.f) ? g.f : g.f ? [g.f] : Array.isArray(g.fonksiyonlar) ? g.fonksiyonlar : [];
+  fs = fs.map(String).slice(0, 3).map(e => ({src: e, fn: compileExpr(e)})).filter(o => o.fn);
+  let xmin = num(g.xmin, -5), xmax = num(g.xmax, 5), ymin = num(g.ymin, -5), ymax = num(g.ymax, 5);
+  if (!(xmax > xmin)) [xmin, xmax] = [-5, 5];
+  if (!(ymax > ymin)) [ymin, ymax] = [-5, 5];
+  const pts = (Array.isArray(g.noktalar) ? g.noktalar : []).filter(q => Array.isArray(q) && q.length >= 2).slice(0, 20).map(q => [num(q[0], NaN), num(q[1], NaN)]).filter(q => q.every(Number.isFinite));
+  const segs = (Array.isArray(g.dogrular) ? g.dogrular : []).filter(q => Array.isArray(q) && q.length >= 4).slice(0, 12).map(q => q.slice(0, 4).map(v => num(v, NaN))).filter(q => q.every(Number.isFinite));
+  return {fs, xmin, xmax, ymin, ymax, pts, segs, axes: g.eksen !== false};
+}
+// Grafiğin çizgi listesini üretir (sayfa birimlerinde). Hem PDF hem önizleme bunu kullanır.
+function graphOps(it, rnd){
+  const S = it.spec, ops = [], {x: rx, y: ry, w: rw, h: rh} = it;
+  const X = v => rx + (v - S.xmin)/(S.xmax - S.xmin)*rw, Y = v => ry + (S.ymax - v)/(S.ymax - S.ymin)*rh;
+  const j = () => (rnd() - 0.5)*Math.min(rw, rh)*0.004;
+  const line = (x1, y1, x2, y2, w, raw) => ops.push(raw ? {t: "l", x1, y1, x2, y2, w} : {t: "l", x1: x1 + j(), y1: y1 + j(), x2: x2 + j(), y2: y2 + j(), w});
+  const base = Math.max(0.6, Math.min(rw, rh)/220);
+  if (S.axes){
+    const ax = Math.min(Math.max(0, S.xmin), S.xmax), ay = Math.min(Math.max(0, S.ymin), S.ymax);
+    line(rx, Y(ay), rx + rw, Y(ay), base); line(X(ax), ry + rh, X(ax), ry, base);
+    const ah = base*5;
+    line(rx + rw, Y(ay), rx + rw - ah, Y(ay) - ah*0.6, base); line(rx + rw, Y(ay), rx + rw - ah, Y(ay) + ah*0.6, base);
+    line(X(ax), ry, X(ax) - ah*0.6, ry + ah, base); line(X(ax), ry, X(ax) + ah*0.6, ry + ah, base);
+    ops.push({t: "s", x: rx + rw - ah*1.2, y: Y(ay) - ah*1.4, s: "x", size: ah*2.2});
+    ops.push({t: "s", x: X(ax) + ah*1.1, y: ry + ah*2.2, s: "y", size: ah*2.2});
+    const step = v => { const r = v; return r <= 12 ? 1 : r <= 24 ? 2 : r <= 60 ? 5 : 10; };
+    const sx = step(S.xmax - S.xmin), sy = step(S.ymax - S.ymin), tk = base*2.6, fsz = Math.max(4, Math.min(rw, rh)/26);
+    for (let v = Math.ceil(S.xmin/sx)*sx; v <= S.xmax; v += sx){ if (Math.abs(v) < 1e-9 || Math.abs(X(v) - (rx + rw)) < ah*2) continue; line(X(v), Y(ay) - tk, X(v), Y(ay) + tk, base*0.8); ops.push({t: "s", x: X(v) - fsz*0.3*String(v).length, y: Y(ay) + tk + fsz, s: String(v), size: fsz}); }
+    for (let v = Math.ceil(S.ymin/sy)*sy; v <= S.ymax; v += sy){ if (Math.abs(v) < 1e-9 || Math.abs(Y(v) - ry) < ah*2) continue; line(X(ax) - tk, Y(v), X(ax) + tk, Y(v), base*0.8); ops.push({t: "s", x: X(ax) - tk - fsz*0.62*String(v).length - fsz*0.2, y: Y(v) + fsz*0.35, s: String(v), size: fsz}); }
+    ops.push({t: "s", x: X(ax) - fsz*0.9, y: Y(ay) + fsz*1.1, s: "0", size: fsz});
+  }
+  const w = base*1.5, N = 160;
+  for (const f of S.fs){
+    let prev = null;
+    for (let k = 0; k <= N; k++){
+      const xv = S.xmin + (S.xmax - S.xmin)*k/N, yv = f.fn(xv);
+      const ok = Number.isFinite(yv) && yv >= S.ymin - (S.ymax - S.ymin)*0.02 && yv <= S.ymax + (S.ymax - S.ymin)*0.02;
+      // her nokta bir kez titretilir, böylece çizgi kesintisiz kalır
+      const cur = ok ? [X(xv) + j()*0.6, Y(Math.min(S.ymax, Math.max(S.ymin, yv))) + j()*0.6] : null;
+      if (prev && cur && Math.abs(cur[1] - prev[1]) < rh*0.6) line(prev[0], prev[1], cur[0], cur[1], w, true);
+      prev = cur;
+    }
+  }
+  for (const [x1, y1, x2, y2] of S.segs) line(X(x1), Y(y1), X(x2), Y(y2), w);
+  for (const [px, py] of S.pts){ if (px < S.xmin || px > S.xmax || py < S.ymin || py > S.ymax) continue; ops.push({t: "d", x: X(px), y: Y(py), r: base*2.4}); }
+  return ops;
+}
+function drawGraph(page, font, it, conv, color, opacity, rnd){
+  const {rgb} = PDFLib;
+  for (const o of graphOps(it, rnd)){
+    if (o.t === "l"){ const a = conv(o.x1, o.y1), b = conv(o.x2, o.y2); page.drawLine({start: {x: a.x, y: a.y}, end: {x: b.x, y: b.y}, thickness: o.w*a.k, color: rgb(...color), opacity, lineCap: PDFLib.LineCapStyle.Round}); }
+    else if (o.t === "d"){ const a = conv(o.x, o.y); page.drawCircle({x: a.x, y: a.y, size: o.r*a.k, color: rgb(...color), opacity}); }
+    else if (o.t === "s"){ const a = conv(o.x, o.y); try { page.drawText(o.s, {x: a.x, y: a.y, size: o.size*a.k, font, color: rgb(...color), opacity}); } catch {} }
+  }
+}
+function graphEl(it, pg, color){
+  const el = document.createElement("div");
+  el.className = "ans graph" + (it.on ? "" : " off");
+  el.style.cssText = `left:${it.x/pg.w*100}%;top:${it.y/pg.h*100}%;width:${it.w/pg.w*100}%;height:${it.h/pg.h*100}%;color:${color}`;
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `${it.x} ${it.y} ${it.w} ${it.h}`); svg.setAttribute("preserveAspectRatio", "none");
+  svg.style.cssText = "width:100%;height:100%;overflow:visible";
+  for (const o of graphOps(it, rng(it.seed))){
+    let e;
+    if (o.t === "l"){ e = document.createElementNS(ns, "line"); [["x1", o.x1], ["y1", o.y1], ["x2", o.x2], ["y2", o.y2], ["stroke-width", o.w]].forEach(([k, v]) => e.setAttribute(k, v)); e.setAttribute("stroke", "currentColor"); e.setAttribute("stroke-linecap", "round"); }
+    else if (o.t === "d"){ e = document.createElementNS(ns, "circle"); e.setAttribute("cx", o.x); e.setAttribute("cy", o.y); e.setAttribute("r", o.r); e.setAttribute("fill", "currentColor"); }
+    else { e = document.createElementNS(ns, "text"); e.setAttribute("x", o.x); e.setAttribute("y", o.y); e.setAttribute("font-size", o.size); e.setAttribute("fill", "currentColor"); e.setAttribute("font-family", "var(--hand)"); e.textContent = o.s; }
+    svg.append(e);
+  }
+  el.append(svg);
+  el.setAttribute("aria-label", "Grafik " + (it.no || ""));
+  // sürükleyerek taşı
+  let start = null;
+  el.addEventListener("pointerdown", e => { const r = el.parentElement.getBoundingClientRect(); start = {x: e.clientX, y: e.clientY, ix: it.x, iy: it.y, k: pg.w/r.width}; el.setPointerCapture(e.pointerId); });
+  el.addEventListener("pointermove", e => { if (!start) return; it.x = start.ix + (e.clientX - start.x)*start.k; it.y = start.iy + (e.clientY - start.y)*start.k; el.style.left = it.x/pg.w*100 + "%"; el.style.top = it.y/pg.h*100 + "%"; svg.setAttribute("viewBox", `${it.x} ${it.y} ${it.w} ${it.h}`); });
+  const end = () => { start = null; };
+  el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+  return el;
+}
+// Kutunun içindeki yazı bantlarını (ince çizgiler hariç) bulur; yazısız en büyük üst parçayı döndürür.
+function clearArea(pg, X0, Y0, W, H){
+  if (!pg.dark || !pg.pw) return null;
+  const k = pg.pw/pg.w, x0 = Math.max(0, Math.floor(X0*k)), x1 = Math.min(pg.pw - 1, Math.floor((X0 + W)*k)), y0 = Math.max(0, Math.floor(Y0*k)), y1 = Math.min(pg.ph - 1, Math.floor((Y0 + H)*k));
+  if (x1 - x0 < 10 || y1 - y0 < 10) return null;
+  const bands = []; let run = null;
+  for (let yy = y0; yy <= y1; yy++){
+    let c = 0; for (let xx = x0; xx <= x1; xx += 2) c += pg.dark[yy*pg.pw + xx];
+    const r = c/((x1 - x0)/2 + 1);
+    if (r > 0.012 && r < 0.6){ if (!run) run = {a: yy, b: yy}; else run.b = yy; }
+    else if (run){ bands.push(run); run = null; }
+  }
+  if (run) bands.push(run);
+  const minText = pg.ph*0.006; // ince cetvel çizgileri sayılmaz
+  const text = bands.filter(b => b.b - b.a >= minText);
+  if (!text.length) return null;
+  let top = y0;
+  // kutunun en üstündeki yazıyı (soru metni) atla
+  while (text.length && text[0].a <= top + (y1 - y0)*0.08){ top = text.shift().b + 4; }
+  const stop = text.length ? text[0].a - pg.ph*0.012 : y1;
+  const h = (stop - top)/k;
+  if (h < H*0.35) return null;
+  return {y: top/k, h};
+}
+function graphItems(info, list){
+  const out = [];
+  list.forEach((g, k) => {
+    const s = Math.max(1, parseInt(g.s) || 1) - 1, pg = info.pages[s]; if (!pg) return;
+    let x = num(g.x, 0.1), y = num(g.y, 0.4), x2 = num(g.x2, x + 0.4), y2 = num(g.y2, y + 0.3);
+    x = Math.min(Math.max(x, 0), 0.95); y = Math.min(Math.max(y, 0), 0.95); x2 = Math.min(Math.max(x2, x + 0.08), 1); y2 = Math.min(Math.max(y2, y + 0.06), 1);
+    const spec = graphSpec(g.grafik);
+    if (!spec.fs.length && !spec.pts.length && !spec.segs.length) return;
+    // eksenleri biz çizeceksek kare yakın bir alan iyi görünür
+    let W = (x2 - x)*pg.w, H = (y2 - y)*pg.h;
+    if (spec.axes){ const m = Math.min(W, H); if (W > m*1.6) W = m*1.6; if (H > m*1.3) H = m*1.3; }
+    // grafik basılı yazıların üstüne binmesin: kutunun içindeki yazı satırlarını bul, kutuyu ondan önce bitir
+    const fit = clearArea(pg, x*pg.w, y*pg.h, W, H);
+    if (fit){ y = fit.y/pg.h; H = fit.h; if (spec.axes){ const m = Math.min(W, H); if (W > m*1.6) W = m*1.6; } }
+    const label = spec.fs.map(f => "y = " + f.src.replace(/^\s*(y|f\(x\))\s*=\s*/i, "")).join(", ") || "Noktalar";
+    out.push({id: uid(), kind: "graph", no: String(g.no || ""), text: "Grafik: " + label, page: s, x: x*pg.w, y: y*pg.h, w: W, h: H, spec, lines: [], on: true, seed: Math.floor(Math.random()*1e9)});
+  });
+  return out;
 }
 
 /* ---------- drawing on the PDF ---------- */
@@ -1181,6 +1355,7 @@ async function renderDoc(d){
     const conv = (x, y) => ({x: box.x + x*sx, y: box.y + PH - y*sy, k: sx});
     const rnd = rng(it.seed);
     if (it.kind === "check") drawMark(page, it.mark, it.x, it.y, it.size, conv);
+    if (it.kind === "graph"){ drawGraph(page, font, it, conv, color, opacity, rnd); continue; }
     it.lines.forEach((ln, i) => {
       const t = safeText(font, ln);
       drawHand(page, font, t, it.x, it.y + i*it.lineH, it.size, conv, color, opacity, it.tilt || 0, d.natural && it.kind === "answer", rnd, it.maxW || 9999);
@@ -1270,6 +1445,15 @@ function drawEditor(){
   const sc = $("score");
   if (isCheck){ const ok = d.items.filter(i => i.mark === "ok").length; sc.textContent = ok + " / " + d.items.length + " doğru"; sc.hidden = false; } else sc.hidden = true;
   $("whyBtn").hidden = !DOCS.some(dd => dd.items.some(it => it.kind === "answer" && it.why));
+  const sk = $("skipBox"), skips = d.skips || [];
+  sk.hidden = !skips.length; sk.textContent = "";
+  if (skips.length){
+    const h = document.createElement("b"); h.textContent = skips.length === 1 ? "Bu görevi senin yapman gerekiyor" : "Bu " + skips.length + " görevi senin yapman gerekiyor";
+    const ul2 = document.createElement("ul");
+    skips.forEach(x => { const li = document.createElement("li"); li.textContent = (x.no ? x.no + ". soru: " : "") + x.neden; ul2.append(li); });
+    const p2 = document.createElement("span"); p2.textContent = "Kalem Cevap bunları yapamaz, PDF'e de bir şey yazılmadı.";
+    sk.append(h, ul2, p2);
+  }
   // pages
   const box = $("edPages"); box.textContent = "";
   const color = isCheck ? "#cc1a1a" : PEN_CSS[d.color] || PEN_CSS.black;
@@ -1278,7 +1462,7 @@ function drawEditor(){
     const wrapEl = document.createElement("div"); wrapEl.className = "pg";
     const img = document.createElement("img"); img.src = pageImg(pg); img.alt = "Sayfa " + (pi+1); img.draggable = false;
     wrapEl.append(img);
-    d.items.filter(it => it.page === pi && it.lines).forEach(it => wrapEl.append(answerEl(it, pg, color, fam)));
+    d.items.filter(it => it.page === pi && it.lines).forEach(it => wrapEl.append(it.kind === "graph" ? graphEl(it, pg, color) : answerEl(it, pg, color, fam)));
     box.append(wrapEl);
   });
   // list
@@ -1294,7 +1478,8 @@ function drawEditor(){
     if (it.kind === "check"){ const st = document.createElement("span"); st.className = it.mark === "ok" ? "st-ok" : "st-x"; st.textContent = it.mark === "ok" ? "Doğru. " : it.mark === "x" ? "Yanlış. " : "Boş. "; body.append(st); }
     body.append(tx);
     if (it.why){ const w = document.createElement("span"); w.className = "why"; w.textContent = it.kind === "check" ? "Doğru cevabı görmek için dokun." : it.why; body.append(w); }
-    body.onclick = () => openSheet(it);
+    if (it.kind !== "graph") body.onclick = () => openSheet(it);
+    else { const w = document.createElement("span"); w.className = "why"; w.textContent = "Grafiği sayfada sürükleyerek taşıyabilirsin."; body.append(w); }
     li.append(cb, body); ul.append(li);
   });
 }
@@ -1558,7 +1743,10 @@ $("go").addEventListener("click", async () => {
         d.items = planChecks(d.info, toList(data, "sonuclar").filter(c => c && (c.not || c.durum)), measurer("caveat"));
         newDocs.push(d);
       } else {
-        const list = toList(data, "answers").filter(x => x && x.answer)
+        const all = toList(data, "answers").filter(Boolean);
+        d.skips = all.filter(x => x.yapilamaz && !x.answer && !x.grafik).map(x => ({no: String(x.no ?? "").replace(/\.$/, ""), neden: cleanLine(String(x.yapilamaz), false) || "Bu görev yapılamıyor."}));
+        const graphs = all.filter(x => x.grafik && typeof x.grafik === "object");
+        const list = all.filter(x => x && x.answer)
           .map((x, i) => { const no = cleanLine(String(x.no ?? (i+1)), false).replace(/\.$/, "");
             // yapay zekâ cevabın başına soru numarasını eklediyse sil: "3. ..." "3) ..." "3- ..." "Cevap: ..."
             let ans = clean(x.answer);
@@ -1569,7 +1757,7 @@ $("go").addEventListener("click", async () => {
           .filter(x => x.answer);
         d.mode = "ans"; d.font = p.font; d.color = p.color; d.natural = p.natural;
         d.raw = list; d.layoutMode = hasText ? "text" : "image";
-        d.items = planAnswers(d.info, list, d.layoutMode, measurer(d.font), p.mult);
+        d.items = planAnswers(d.info, list, d.layoutMode, measurer(d.font), p.mult).concat(graphItems(d.info, graphs));
         newDocs.push(d);
       }
       setPct(100);
