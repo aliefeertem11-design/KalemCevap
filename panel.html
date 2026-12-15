@@ -101,7 +101,7 @@ const ago = ms => { if (!ms) return "hiç girmedi"; const m = Math.round((Date.n
 
 async function load() {
   const j = await api("members");
-  MEMBERS = j.members || [];
+  MEMBERS = (j.members || []).filter(m => m.email !== j.admin);
   $("auth").hidden = true; $("app").hidden = false;
   const now = Date.now();
   const PEND = MEMBERS.filter(m => m.status === "pending");

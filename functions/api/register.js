@@ -10,7 +10,7 @@ export async function onRequestPost({ request, env }) {
   if (email === adminEmail(env)) return json({ message: "Bu e-posta kullanılamaz." }, 400);
 
   const ip = request.headers.get("cf-connecting-ip") || "x";
-  if (await tooMany(env, "reg:" + ip, 5)) return json({ message: "Çok fazla kayıt denemesi. 15 dakika sonra tekrar dene." }, 429);
+  if (await tooMany(env, "reg:" + ip, 30)) return json({ message: "Çok fazla kayıt denemesi. 15 dakika sonra tekrar dene." }, 429);
 
   const exists = await env.DB.prepare("SELECT status FROM members WHERE email = ?").bind(email).first();
   if (exists) return json({ message: exists.status === "pending" ? "Bu e-posta zaten onay bekliyor." : "Bu e-postayla hesap var. Giriş yap." }, 409);

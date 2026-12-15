@@ -2,7 +2,8 @@
 // Cloudflare ortam degiskenleri: GEMINI_API_KEY (zorunlu, gizli), MODEL (istege bagli).
 import { currentUser, today } from "../_lib.js";
 
-const API = "https://generativelanguage.googleapis.com/v1beta/";
+const GOOGLE = "https://generativelanguage.googleapis.com/v1beta/";
+let API = GOOGLE;
 // Hizli ve ucuz: normal sorular. Guclu: "Detayli" ve "Cok uzun" cevaplar.
 const FAST = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-3-flash-preview", "gemini-2.5-flash-lite", "gemini-flash-lite-latest"];
 const STRONG = ["gemini-2.5-pro", "gemini-pro-latest", ...FAST];
@@ -52,6 +53,7 @@ async function startGemini(env, key, parts, tier) {
 }
 
 export async function onRequestPost({ request, env }) {
+  API = env.GEMINI_API_BASE || GOOGLE; // sadece yerel test icin
   const u = await currentUser(env, request);
   if (!u) return new Response("Giriş gerekli.", { status: 401 });
   if (u.blocked) return new Response(u.blocked === "expired" ? "Üyeliğin bitti." : "Hesap kapalı.", { status: 403 });

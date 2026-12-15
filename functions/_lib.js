@@ -24,7 +24,19 @@ export function safeEqual(a, b) {
 export const normEmail = (e) => String(e || "").trim().toLowerCase();
 export const today = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10); // Istanbul gunu
 
-// Basit deneme siniri: ayni anahtar icin 15 dakikada en fazla `max` deneme.
+// Deneme siniri. limited: sadece okur. bump: bir basarisiz deneme ekler.
+const WIN = 15 * 60e3;
+export async function limited(env, key, max) {
+  const row = await env.DB.prepare("SELECT count, window_start FROM attempts WHERE key = ?").bind(key).first();
+  return !!(row && Date.now() - row.window_start <= WIN && row.count >= max);
+}
+export async function bump(env, key) {
+  const now = Date.now();
+  const row = await env.DB.prepare("SELECT window_start FROM attempts WHERE key = ?").bind(key).first();
+  if (!row || now - row.window_start > WIN) await env.DB.prepare("INSERT OR REPLACE INTO attempts (key, count, window_start) VALUES (?, 1, ?)").bind(key, now).run();
+  else await env.DB.prepare("UPDATE attempts SET count = count + 1 WHERE key = ?").bind(key).run();
+}
+// Her cagrida sayar (kayit gibi islemler icin).
 export async function tooMany(env, key, max = 8) {
   const now = Date.now(), win = 15 * 60e3;
   const row = await env.DB.prepare("SELECT count, window_start FROM attempts WHERE key = ?").bind(key).first();

@@ -44,6 +44,7 @@ body{margin:0;background:var(--desk);color:var(--ui);font-family:var(--sans);fon
 .gate .terms{display:flex;gap:10px;align-items:flex-start;font-size:.88rem;color:var(--ui);cursor:pointer}
 .gate .terms input{width:22px;height:22px;flex:none;margin:1px 0 0;padding:0}
 .gate .terms a{color:var(--accent)}
+.gate .gsmall{font-size:.8rem;margin:0}
 .gate .gok{color:var(--ok);font-size:.9rem}
 .gate .gerr{color:var(--err);font-size:.88rem;min-height:1.2em}
 .acct{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:.6rem;font-size:.85rem;color:var(--muted)}
@@ -166,7 +167,7 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
 .sample .gap{height:12px}
 </style>
 
-<div class="gate" id="gate" hidden>
+<div class="gate" id="gate">
   <form id="loginForm" autocomplete="on">
     <h2>Kalem Cevap</h2>
     <div class="gtabs" role="tablist"><button type="button" id="gtLogin" aria-selected="true">Giriş yap</button><button type="button" id="gtReg" aria-selected="false">Kayıt ol</button></div>
@@ -177,6 +178,7 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
     <button id="lBtn" type="submit">Giriş yap</button>
     <div class="gerr" id="lErr" role="alert"></div>
     <div class="gok" id="lOk" role="status"></div>
+    <p class="gsmall" id="gForgot">Şifreni unuttuysan satıcına yaz, yeni şifre verir.</p>
   </form>
 </div>
 <div class="wrap">
@@ -392,7 +394,7 @@ function deviceId(){
   catch { return "nostore" + Math.random().toString(16).slice(2).padEnd(16,"0"); }
 }
 function showGate(text){ $("gate").hidden = false; $("lErr").textContent = text || ""; $("acct").hidden = true; setTimeout(() => $("lEmail").focus(), 50); }
-async function loadMe(){
+async function loadMe(quiet){
   try {
     const r = await fetch("/api/me", {credentials:"same-origin"});
     const j = await r.json().catch(() => ({}));
@@ -403,7 +405,7 @@ async function loadMe(){
     $("acctDays").textContent = days + " gün kaldı";
     $("acctUse").textContent = "Bugün " + u.used_today + "/" + u.daily_limit;
     $("adminLink").hidden = !u.admin;
-  } catch { showGate("Bağlantı kurulamadı. İnternetini kontrol et."); }
+  } catch { if (!quiet) showGate("Bağlantı kurulamadı. İnternetini kontrol et."); }
 }
 let GMODE = "login";
 function setGate(m){
@@ -412,7 +414,7 @@ function setGate(m){
   $("gHint").textContent = m === "login" ? "E-posta ve şifrenle giriş yap." : "E-posta ve bir şifre belirle. Ödemen onaylanınca hesabın açılır.";
   $("lBtn").textContent = m === "login" ? "Giriş yap" : "Kayıt ol";
   $("lPass").autocomplete = m === "login" ? "current-password" : "new-password";
-  $("termsRow").hidden = m !== "reg";
+  $("termsRow").hidden = m !== "reg"; $("gForgot").hidden = m !== "login";
   $("lErr").textContent = ""; $("lOk").textContent = "";
 }
 $("gtLogin").onclick = () => setGate("login");
@@ -1440,13 +1442,13 @@ $("go").addEventListener("click", async () => {
     $("progress").hidden = true;
     if (e && e.code === "cancelled") msg("Durduruldu.");
     else if (e && e.code === "need_login"){ msg("Oturumun kapanmış. Tekrar giriş yap.", true); showGate("Oturumun kapanmış. Başka bir cihazdan giriş yapılmış olabilir."); }
-    else if (e && e.code === "quota"){ msg(e.message || "Bugünkü kullanım hakkın doldu.", true); loadMe(); }
+    else if (e && e.code === "quota"){ msg(e.message || "Bugünkü kullanım hakkın doldu.", true); loadMe(true); }
     else if (e && e.code === "empty") msg(RUNMODE === "quiz" ? "Kart hazırlanamadı. Tekrar dene." : "Belgede soru bulunamadı.", true);
-    else if (e && e.code) msg(errText(e.code) + (e.message ? " Ayrıntı: " + String(e.message).replace(/\s+/g, " ").slice(0, 300) : ""), true);
+    else if (e && e.code){ if (e.message) console.warn("Kalem Cevap hata ayrıntısı:", e.code, e.message); msg(errText(e.code), true); }
     else { console.error(e); msg("Dosya işlenemedi. Ayrıntı: " + String(e && (e.message || e)).slice(0, 300), true); }
   } finally {
     $("go").disabled = !FILES.length; $("stop").hidden = true;
-    if (!$("acct").hidden) loadMe();
+    if (!$("acct").hidden) loadMe(true);
   }
 });
 $("stop").addEventListener("click", () => ctl && ctl.abort());
@@ -1922,7 +1924,8 @@ function errText(code){
     network:"İnternet bağlantısı yok gibi. Tekrar dene.",
     too_long:"Cevaplar çok uzun oldu. Daha kısa bir uzunluk seç ya da daha az sayfa yükle.",
     no_text:"Cevap gelmedi. Tekrar dene.",
-    rate_limited:"Çok fazla istek oldu. Biraz sonra tekrar dene.",
+    rate_limited:"Yapay zekâ şu an çok yoğun. Bir dakika sonra tekrar dene.",
+    upstream_error:"Yapay zekâ şu an cevap veremedi. Biraz sonra tekrar dene.",
     session_expired:"Oturum kapanmış. Tekrar giriş yap.",
     prompt_too_large:"PDF çok uzun. Daha kısa bir PDF dene.",
     refused:"Bu belge cevaplanamadı.",

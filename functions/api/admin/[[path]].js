@@ -16,7 +16,7 @@ export async function onRequest({ request, env, params }) {
         (SELECT MAX(last_seen) FROM devices d WHERE d.email = m.email) AS last_seen,
         (SELECT count FROM usage u WHERE u.email = m.email AND u.day = ?) AS used_today
        FROM members m ORDER BY m.created_at DESC`).bind(today()).all();
-    return json({ members: results, now: Date.now() });
+    return json({ members: results, now: Date.now(), admin: adminEmail(env) });
   }
 
   let b = {};
@@ -99,7 +99,7 @@ export async function onRequest({ request, env, params }) {
     if (!key) return json({ ok: false, message: "GEMINI_API_KEY Cloudflare'de yok." });
     const t0 = Date.now();
     try {
-      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
+      const r = await fetch((env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com/v1beta/") + "models/gemini-2.5-flash:generateContent", {
         method: "POST", signal: AbortSignal.timeout(20000),
         headers: { "x-goog-api-key": key, "content-type": "application/json" },
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Sadece Merhaba yaz." }] }], generationConfig: { maxOutputTokens: 50, thinkingConfig: { thinkingBudget: 0 } } }),
