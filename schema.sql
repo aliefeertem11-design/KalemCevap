@@ -1,0 +1,39 @@
+-- Kalem Cevap: Cloudflare D1 tablolari. D1 konsolunda bir kez calistir.
+CREATE TABLE IF NOT EXISTS members (
+  email TEXT PRIMARY KEY,
+  pass_hash TEXT NOT NULL,
+  pass_salt TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,          -- ms, bu tarihten sonra giris kapanir
+  device_limit INTEGER NOT NULL DEFAULT 1,
+  daily_limit INTEGER NOT NULL DEFAULT 60,
+  note TEXT DEFAULT '',
+  disabled INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS devices (
+  email TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  label TEXT DEFAULT '',
+  first_seen INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL,
+  PRIMARY KEY (email, device_id)
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_email ON sessions(email);
+CREATE TABLE IF NOT EXISTS usage (
+  email TEXT NOT NULL,
+  day TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (email, day)
+);
+CREATE TABLE IF NOT EXISTS attempts (
+  key TEXT PRIMARY KEY,
+  count INTEGER NOT NULL,
+  window_start INTEGER NOT NULL
+);

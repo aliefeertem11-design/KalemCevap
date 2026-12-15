@@ -30,6 +30,18 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--desk);color:var(--ui);font-family:var(--sans);font-size:15px;line-height:1.5}
 [hidden]{display:none!important}
+.gate{position:fixed;inset:0;z-index:50;background:var(--desk);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
+.gate form{width:min(380px,100%);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:12px}
+.gate h2{font-family:var(--hand);font-size:2.4rem;line-height:1;margin:0;font-weight:600}
+.gate p{margin:0;color:var(--muted);font-size:.9rem}
+.gate input{font:inherit;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);width:100%}
+.gate button{font:inherit;font-weight:600;padding:12px;border-radius:10px;border:0;background:var(--accent);color:#fff;min-height:46px;cursor:pointer}
+:root[data-theme="dark"] .gate button{color:#10161c}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .gate button{color:#10161c}}
+.gate .gerr{color:var(--err);font-size:.88rem;min-height:1.2em}
+.acct{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:.6rem;font-size:.85rem;color:var(--muted)}
+.acct b{color:var(--ui);font-weight:500}
+.acct button{font:inherit;font-size:.85rem;background:none;border:1px solid var(--line);color:var(--ui);border-radius:8px;padding:4px 10px;cursor:pointer;min-height:32px}
 .wrap{max-width:820px;margin:0 auto;padding-inline:16px;padding-block:28px 64px;display:flex;flex-direction:column;gap:16px}
 header h1{font-family:var(--hand);font-size:2.7rem;line-height:1;margin:0;font-weight:600}
 header p{margin:.4rem 0 0;color:var(--muted);max-width:62ch}
@@ -147,10 +159,21 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
 .sample .gap{height:12px}
 </style>
 
+<div class="gate" id="gate" hidden>
+  <form id="loginForm" autocomplete="on">
+    <h2>Kalem Cevap</h2>
+    <p>Satıcından aldığın e-posta ve şifreyle giriş yap.</p>
+    <input id="lEmail" type="email" inputmode="email" autocomplete="username" placeholder="E-posta" required>
+    <input id="lPass" type="password" autocomplete="current-password" placeholder="Şifre" required>
+    <button id="lBtn" type="submit">Giriş yap</button>
+    <div class="gerr" id="lErr" role="alert"></div>
+  </form>
+</div>
 <div class="wrap">
   <header>
     <h1>Kalem Cevap</h1>
     <p>PDF ya da ödev fotoğrafı yükle. Cevaplar kalemle yazılmış gibi eklenir. İstersen önce düzeltir, sonra indirirsin.</p>
+    <div class="acct" id="acct" hidden><span><b id="acctMail"></b></span><span id="acctDays"></span><span id="acctUse"></span><button type="button" id="logout">Çıkış</button></div>
   </header>
 
   <section class="card" aria-label="Ne yapılsın">
@@ -216,10 +239,6 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
       <textarea id="extra" rows="2" placeholder="Örnek: 9. sınıf öğrencisi gibi yaz. Sadece 2. sayfadaki soruları yap."></textarea>
     </div>
     <label class="check" data-for="ans"><input type="checkbox" id="explain"><span>Her cevabın nedenini de açıkla <span class="hint">Ödeve yazılmaz. Ayrı bir sayfa olarak indirirsin.</span></span></label>
-    <div id="codeBox" hidden>
-      <label class="lbl" for="code">Erişim kodu <span class="hint">Siteyi kuran kişiden al.</span></label>
-      <input class="code" id="code" type="password" autocomplete="off">
-    </div>
   </section>
 
   <section class="card" data-for="ans" aria-label="Kalem">
@@ -356,7 +375,39 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
 const $ = id => document.getElementById(id);
 let ctl = null, FILES = [], REFS = [], DOCS = [], CUR = 0, CARDS = [], RUNMODE = "ans";
 const uid = (() => { let n = 0; return () => "a" + (++n); })();
-try { const c = localStorage.getItem("kalem-kod"); if (c) { $("code").value = c; $("codeBox").hidden = false; } } catch {}
+
+/* ---------- account: login gate ---------- */
+function deviceId(){
+  try { let d = localStorage.getItem("kc-device"); if (!d){ d = crypto.getRandomValues(new Uint8Array(16)).reduce((s,b)=>s+b.toString(16).padStart(2,"0"),""); localStorage.setItem("kc-device", d); } return d; }
+  catch { return "nostore" + Math.random().toString(16).slice(2).padEnd(16,"0"); }
+}
+function showGate(text){ $("gate").hidden = false; $("lErr").textContent = text || ""; $("acct").hidden = true; setTimeout(() => $("lEmail").focus(), 50); }
+async function loadMe(){
+  try {
+    const r = await fetch("/api/me", {credentials:"same-origin"});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.user){ showGate(j.error === "expired" ? "Üyeliğinin süresi dolmuş. Yenilemek için satıcınla konuş." : j.error === "disabled" ? "Bu hesap kapatılmış." : ""); return; }
+    const u = j.user, days = Math.max(0, Math.ceil((u.expires_at - Date.now())/86400000));
+    $("gate").hidden = true; $("acct").hidden = false;
+    $("acctMail").textContent = u.email;
+    $("acctDays").textContent = days + " gün kaldı";
+    $("acctUse").textContent = "Bugün " + u.used_today + "/" + u.daily_limit;
+  } catch { showGate("Bağlantı kurulamadı. İnternetini kontrol et."); }
+}
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("lBtn").disabled = true; $("lErr").textContent = "";
+  try {
+    const r = await fetch("/api/login", {method:"POST", credentials:"same-origin", headers:{"content-type":"application/json"},
+      body: JSON.stringify({email: $("lEmail").value, password: $("lPass").value, deviceId: deviceId(), label: (navigator.userAgent||"").slice(0,80)})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok){ $("lErr").textContent = j.message || "Giriş yapılamadı."; return; }
+    $("lPass").value = ""; await loadMe();
+  } catch { $("lErr").textContent = "Bağlantı kurulamadı."; }
+  finally { $("lBtn").disabled = false; }
+});
+$("logout").addEventListener("click", async () => { try { await fetch("/api/me", {method:"DELETE", credentials:"same-origin"}); } catch {} showGate(""); });
+loadMe();
 
 /* ---------- fonts: measuring (same numbers as the PDF) and showing in the editor ---------- */
 const fontBytes = k => Uint8Array.from(atob(window.FONTS[k]), c => c.charCodeAt(0));
@@ -1251,7 +1302,7 @@ function toList(data, key){ return Array.isArray(data) ? data : (data && (data[k
 $("go").addEventListener("click", async () => {
   if (!FILES.length) return;
   saveSettings();
-  try { localStorage.setItem("kalem-kod", $("code").value.trim()); } catch {}
+  
   RUNMODE = getVal("mode") || "ans";
   $("go").disabled = true; $("stop").hidden = false; msg("");
   ["editor","result","quiz"].forEach(id => $(id).hidden = true); $("sheet").hidden = true;
@@ -1354,12 +1405,14 @@ $("go").addEventListener("click", async () => {
     stopProgress();
     $("progress").hidden = true;
     if (e && e.code === "cancelled") msg("Durduruldu.");
-    else if (e && e.code === "need_code"){ $("codeBox").hidden = false; $("code").focus(); msg("Erişim kodu gerekiyor ya da kod yanlış. Kodu yazıp tekrar dene.", true); }
+    else if (e && e.code === "need_login"){ msg("Oturumun kapanmış. Tekrar giriş yap.", true); showGate("Oturumun kapanmış. Başka bir cihazdan giriş yapılmış olabilir."); }
+    else if (e && e.code === "quota"){ msg(e.message || "Bugünkü kullanım hakkın doldu.", true); loadMe(); }
     else if (e && e.code === "empty") msg(RUNMODE === "quiz" ? "Kart hazırlanamadı. Tekrar dene." : "Belgede soru bulunamadı.", true);
     else if (e && e.code) msg(errText(e.code) + (e.message ? " Ayrıntı: " + String(e.message).replace(/\s+/g, " ").slice(0, 300) : ""), true);
     else { console.error(e); msg("Dosya işlenemedi. Ayrıntı: " + String(e && (e.message || e)).slice(0, 300), true); }
   } finally {
     $("go").disabled = !FILES.length; $("stop").hidden = true;
+    if (!$("acct").hidden) loadMe();
   }
 });
 $("stop").addEventListener("click", () => ctl && ctl.abort());
@@ -1374,10 +1427,12 @@ async function askAI(prompt, {images, signal, onText, tier}){
   const imgs = images ? await Promise.all([...images].map(blobToB64)) : [];
   const res = await fetch("/api/answer", {
     method:"POST", signal,
-    headers:{"content-type":"application/json","x-access-code": $("code").value.trim()},
+    credentials:"same-origin", headers:{"content-type":"application/json"},
     body: JSON.stringify({prompt, images: imgs, tier})
   }).catch(e => { throw {code: e && e.name === "AbortError" ? "cancelled" : "network"}; });
-  if (res.status === 401) throw {code:"need_code"};
+  if (res.status === 401) throw {code:"need_login"};
+  if (res.status === 403) { loadMe(); throw {code:"need_login"}; }
+  if (res.status === 429) { let j = {}; try { j = await res.clone().json(); } catch {} if (j.error === "quota") throw {code:"quota", message:j.message}; }
   if (!res.ok){ let t = ""; try { t = await res.text(); } catch {} throw {code: res.status === 429 ? "rate_limited" : "upstream_error", message: "HTTP " + res.status + " " + t}; }
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "", text = "", stop = "";
