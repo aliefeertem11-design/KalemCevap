@@ -762,10 +762,13 @@ function eta(){
   const now = performance.now()/1000;
   let rest = null;
   if (P.stage === "think"){
-    const el = now - P.thinkT0, guess = 18 + P.expect*0.6;
-    rest = Math.max(guess - el, 4) + P.expect*P.per + 3 + P.pages*0.6;
-    setPct(14 + 21*(1 - Math.exp(-el/guess)));
-    detail("Geçen süre " + fmt(now - P.t0));
+    const el = now - P.thinkT0, guess = 14 + P.expect*0.5 + (P.groupPages || 1)*5;
+    rest = Math.max(guess - el, 4) + 3 + P.pages*0.4;
+    // düşünme sırasında çubuk takılı görünmesin: tahmini süreye göre yavaşça ilerler
+    const span = P.groupSpan || 74, start = P.groupBase ?? 14;
+    setPct(start + span*0.75*(1 - Math.exp(-el/guess)));
+    const tips = ["Sorular okunuyor", "Cevaplar düşünülüyor", "Hesaplar kontrol ediliyor", "Cevaplar hazırlanıyor"];
+    detail(tips[Math.min(tips.length - 1, Math.floor(el/Math.max(guess/3, 4)))] + ". Geçen süre " + fmt(now - P.t0));
   } else if (P.stage === "answer"){
     const el = now - P.streamT0, rate = P.done > 0 ? P.done/Math.max(el, .5) : 1/P.per;
     rest = Math.max(P.expect - P.done, 0)/rate + 3 + P.pages*0.6;
@@ -976,7 +979,7 @@ function planAnswers(info, answers, mode, font, mult){
     const pi = Math.min(Math.max((parseInt(a.s)||1)-1, 0), info.pages.length-1);
     const pg = info.pages[pi];
     const body = safeText(font, a.answer);
-    const label = a.no ? a.no + ". " : "";
+    const label = ""; // soru numarası cevabın başına yazılmaz
     if (a.l != null && pg.lines.some(l => l.id === parseInt(a.l) && isPersonal(l.text))) return;
     let region, anchor = null;
     if (mode === "image" || (a.l == null && a.y != null)){
@@ -1511,7 +1514,7 @@ $("go").addEventListener("click", async () => {
           if (!streaming){ streaming = true; setStage("answer"); P.streamT0 = performance.now()/1000; }
           const n = (text.match(countKey) || []).length;
           P.done = n; if (n > P.expect) P.expect = n + 1;
-          setPct(b0 + span*(0.3 + 0.7*Math.min(n/P.expect, 1)));
+          setPct(b0 + span*(0.75 + 0.25*Math.min(n/P.expect, 1)));
           detail((groups.length > 1 ? "Bölüm " + (gi+1) + " / " + groups.length + ". " : "") + n + (RUNMODE === "quiz" ? " kart hazır" : RUNMODE === "check" ? " soru kontrol edildi" : " cevap hazır"));
         }};
         try { return await askAI(prompt, opts); }
@@ -1523,7 +1526,8 @@ $("go").addEventListener("click", async () => {
         }
       };
       let data = [];
-      for (let gi = 0; gi < groups.length; gi++){
+      const results = new Array(groups.length);
+      const runGroup = async gi => {
         const g = groups[gi];
         let prompt, kn = 0;
         if (RUNMODE === "ans"){ const r = answerPrompt(d.info, hasText, refs.length, $("explain").checked, g); prompt = r.prompt; kn = r.kn; }
@@ -1531,10 +1535,15 @@ $("go").addEventListener("click", async () => {
         P.expect = RUNMODE === "quiz" ? parseInt(getVal("qn") || "10") : Math.max(1, kn || Math.ceil(Math.min(qs.length || 5, 120) * g.length / d.info.pages.length));
         P.done = 0;
         const images = (await pageImages(d.info, g)).concat(refs);
-        setStage("think"); P.thinkT0 = performance.now()/1000; setPct(14 + 74*gi/groups.length);
+        if (gi === 0 || P.stage !== "think"){ setStage("think"); P.thinkT0 = performance.now()/1000; }
+        P.groupBase = 14; P.groupSpan = 74; P.groupPages = Math.min(groups.length, 2) * g.length;
         const got = await ask(prompt, images, gi);
-        data = data.concat(toList(got, RUNMODE === "quiz" ? "kartlar" : RUNMODE === "check" ? "sonuclar" : "answers"));
-      }
+        results[gi] = toList(got, RUNMODE === "quiz" ? "kartlar" : RUNMODE === "check" ? "sonuclar" : "answers");
+      };
+      // iki bölüm aynı anda: çok sayfalı ödevler yaklaşık iki kat hızlı
+      let nextG = 0;
+      await Promise.all(Array.from({length: Math.min(2, groups.length)}, async () => { while (nextG < groups.length){ const gi = nextG++; await runGroup(gi); } }));
+      for (const r of results) data = data.concat(r || []);
       setStage("pdf"); setPct(88);
       const p = pen();
       if (RUNMODE === "quiz"){
@@ -1550,7 +1559,13 @@ $("go").addEventListener("click", async () => {
         newDocs.push(d);
       } else {
         const list = toList(data, "answers").filter(x => x && x.answer)
-          .map((x, i) => ({no: cleanLine(String(x.no ?? (i+1)), false).replace(/\.$/, ""), kutu: x.kutu || x.box, s: x.s, l: x.l, n: x.n, x: x.x, y: x.y, y2: x.y2, answer: clean(x.answer), why: x.neden ? String(x.neden).trim() : ""}))
+          .map((x, i) => { const no = cleanLine(String(x.no ?? (i+1)), false).replace(/\.$/, "");
+            // yapay zekâ cevabın başına soru numarasını eklediyse sil: "3. ..." "3) ..." "3- ..." "Cevap: ..."
+            let ans = clean(x.answer);
+            const esc = no.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            if (no) ans = ans.replace(new RegExp("^\\s*" + esc + "\\s*[.):-]\\s+"), "");
+            ans = ans.replace(/^\s*(cevap|yanıt|yanit)\s*[:-]\s*/i, "");
+            return {no, kutu: x.kutu || x.box, s: x.s, l: x.l, n: x.n, x: x.x, y: x.y, y2: x.y2, answer: ans, why: x.neden ? String(x.neden).trim() : ""}; })
           .filter(x => x.answer);
         d.mode = "ans"; d.font = p.font; d.color = p.color; d.natural = p.natural;
         d.raw = list; d.layoutMode = hasText ? "text" : "image";
@@ -2143,7 +2158,7 @@ function rules(){
   return `Sen bir öğrencisin ve sorulara kalemle cevap yazıyorsun.
 Cevap uzunluğu: ${L.t}
 Yazı seviyesi ${lvl}: ${LEVELS[lvl]}
-Matematik ve sayısal sorularda: ${L.m} Matematik cevapları sözel sorulardan biraz daha uzun olabilir. Her işlem adımını ayrı satıra yaz. Satır ayırmak için \\n kullan. Matematiği defterde yazıldığı gibi yaz: kesirleri boşluksuz a/b biçiminde yaz, örnek 3/4 ya da (x+1)/2. Kesirler alt alta çizilir. Üs için x^2, kök için √16 ya da √(x+1) yaz. Çarpma için ×, bölme için kesir ya da ÷ kullan. ≤ ≥ ≠ ≈ π ° ± sembollerini doğrudan kullan. LaTeX ya da \\frac yazma.
+Matematik ve sayısal sorularda: ${L.m} Matematik cevapları sözel sorulardan biraz daha uzun olabilir. Her işlem adımını ayrı satıra yaz. Satır ayırmak için \\n kullan. Matematiği defterde yazıldığı gibi yaz: kesirleri boşluksuz a/b biçiminde yaz, örnek 3/4 ya da (x+1)/2. Kesirler alt alta çizilir. Üs için x^2, kök için √16 ya da √(x+1) yaz. Çarpma için ×, bölme için kesir ya da ÷ kullan. ≤ ≥ ≠ ≈ π ° ± sembollerini doğrudan kullan. LaTeX ya da \\frac yazma. Cevabın başına soru numarası, "Cevap:" ya da benzeri bir etiket yazma. Sadece cevabın kendisini yaz.
 Genel kurallar:
 - Belgedeki her soruyu bul ve cevapla. Soru numarasını belgedeki gibi kullan.
 - İnsan gibi yaz. Doğal ve sade. "Cevap" gibi kalıplar yok. Soruyu tekrar etme.

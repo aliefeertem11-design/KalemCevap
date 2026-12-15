@@ -11,7 +11,8 @@ let chosen = { default: null, complex: null };
 
 function thinking(model, tier) {
   if (/lite/.test(model)) return /2\.5/.test(model) ? { thinkingBudget: 0 } : null;
-  if (/2\.5/.test(model)) return { thinkingBudget: /pro/.test(model) ? 4096 : tier === "complex" ? 4096 : 1536 };
+  // normal sorularda kısa düşünme: belirgin şekilde hızlı. "Detaylı" ve "Çok uzun" cevaplarda uzun düşünme.
+  if (/2\.5/.test(model)) return { thinkingBudget: /pro/.test(model) ? 4096 : tier === "complex" ? 3072 : 512 };
   return { thinkingLevel: tier === "complex" ? "high" : "low" };
 }
 
