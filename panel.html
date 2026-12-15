@@ -59,7 +59,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 
     <div class="card" id="pendCard" style="margin-top:16px;border-color:var(--warn)" hidden>
       <div class="row" style="justify-content:space-between"><h2>Ödeme bekleyenler</h2>
-        <label style="flex-direction:row;align-items:center;gap:8px">Onaylanınca süre<select id="pDays" style="width:auto"><option value="7">7 gün</option><option value="30" selected>30 gün</option><option value="90">90 gün</option><option value="365">1 yıl</option></select></label></div>
+        <label style="flex-direction:row;align-items:center;gap:8px">Onaylanınca süre<select id="pDays" style="width:auto"><option value="7">7 gün</option><option value="30">30 gün</option><option value="90">90 gün</option><option value="365">1 yıl</option><option value="3650" selected>Süresiz</option></select></label></div>
       <div id="pend"></div>
     </div>
 
@@ -68,7 +68,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       <div class="grid">
         <label>E-posta<input id="nEmail" type="email" inputmode="email" required></label>
         <label>Şifre<div class="row" style="flex-wrap:nowrap"><input id="nPass" required minlength="6"><button type="button" id="gen" aria-label="Rastgele şifre üret">Üret</button></div></label>
-        <label>Süre<select id="nDays"><option value="7">7 gün</option><option value="30" selected>30 gün</option><option value="90">90 gün</option><option value="180">180 gün</option><option value="365">1 yıl</option></select></label>
+        <label>Süre<select id="nDays"><option value="7">7 gün</option><option value="30">30 gün</option><option value="90">90 gün</option><option value="180">180 gün</option><option value="365">1 yıl</option><option value="3650" selected>Süresiz</option></select></label>
         <label>Cihaz sayısı<select id="nDev"><option>1</option><option selected>2</option><option>3</option></select></label>
         <label>Günlük hak<input id="nDaily" type="number" min="1" max="1000" value="60"></label>
         <label>Not<input id="nNote" placeholder="Örn. 9-B, 200 TL nakit"></label>
@@ -161,7 +161,7 @@ function render() {
     const h = document.createElement("div"); h.className = "mh";
     const mail = document.createElement("span"); mail.className = "mail"; mail.textContent = m.email;
     const tag = document.createElement("span"); tag.className = "tag " + (m.disabled ? "err" : left <= 0 ? "err" : left < 5 ? "warn" : "ok");
-    tag.textContent = m.disabled ? "Kapalı" : left <= 0 ? "Süresi doldu" : left + " gün kaldı";
+    tag.textContent = m.disabled ? "Kapalı" : left <= 0 ? "Süresi doldu" : left > 1500 ? "Süresiz" : left + " gün kaldı";
     h.append(mail, tag);
     const meta = document.createElement("div"); meta.className = "meta";
     [ "Bitiş " + fmt(m.expires_at), "Cihaz " + m.devices + "/" + m.device_limit, "Bugün " + (m.used_today || 0) + "/" + m.daily_limit, "Son giriş " + ago(m.last_seen), m.note ? "Not: " + m.note : "" ]
@@ -224,7 +224,7 @@ $("add").addEventListener("submit", async e => {
   try {
     await api("members", { method: "POST", body: JSON.stringify({ email, password: pass, days, device_limit: $("nDev").value, daily_limit: $("nDaily").value, note: $("nNote").value }) });
     say("nMsg", "Eklendi.", "ok");
-    $("shareBox").textContent = "Kalem Cevap hesabın hazır.\nSite: " + location.origin + "\nE-posta: " + email + "\nŞifre: " + pass + "\nSüre: " + days + " gün\nHesap " + (dev === "1" ? "tek cihazda" : dev + " cihazda") + " çalışır. Şifreni kimseyle paylaşma.";
+    $("shareBox").textContent = "Kalem Cevap hesabın hazır.\nSite: " + location.origin + "\nE-posta: " + email + "\nŞifre: " + pass + "\nSüre: " + (+days > 1500 ? "süresiz" : days + " gün") + "\nHesap " + (dev === "1" ? "tek cihazda" : dev + " cihazda") + " çalışır. Şifreni kimseyle paylaşma.";
     $("shareBox").hidden = false; $("shareRow").hidden = false;
     $("nEmail").value = ""; $("nPass").value = genPass(); $("nNote").value = "";
     await load();

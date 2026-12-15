@@ -512,7 +512,7 @@ async function loadMe(quiet){
     const u = j.user, days = Math.max(0, Math.ceil((u.expires_at - Date.now())/86400000));
     $("gate").hidden = true; $("acct").hidden = false;
     $("acctMail").textContent = u.email;
-    $("acctDays").textContent = days + " gün kaldı";
+    $("acctDays").textContent = days > 1500 ? "Süresiz üyelik" : days + " gün kaldı";
     $("acctUse").textContent = "Bugün " + u.used_today + "/" + u.daily_limit;
     $("adminLink").hidden = !u.admin;
     if (!window.__kcHandInit && window.KCHand){ window.__kcHandInit = true; KCHand.onLogin(); }
