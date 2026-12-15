@@ -15,8 +15,8 @@ export async function onRequestPost({ request, env }) {
   let m = await env.DB.prepare("SELECT * FROM members WHERE email = ?").bind(email).first();
   // Yonetici hesabi her zaman Cloudflare'deki ADMIN_PASSWORD ile acilir. Ilk giriste kendiliginden olusur,
   // sifre Cloudflare'de degisirse burada da guncellenir.
-  const apw = env.ADMIN_PASSWORD || "";
-  if (email === adminEmail(env) && apw.length >= 8 && safeEqual(password, apw)) {
+  const apw = String(env.ADMIN_PASSWORD || "").trim();
+  if (email === adminEmail(env) && apw.length >= 8 && safeEqual(password.trim(), apw)) {
     const { hash, salt } = await hashPassword(apw);
     const far = Date.now() + 100 * 365 * 86400e3;
     await env.DB.prepare(
