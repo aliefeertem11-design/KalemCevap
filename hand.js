@@ -2,7 +2,7 @@
    Kullanıcı her karakteri parmağıyla 5 kez yazar. Çizimler hesaba kaydedilir.
    Çalışma kartlarında cevaplar bu el yazısıyla, her seferinde farklı varyantla ve doğal dalgalanmayla çizilir. */
 (() => {
-  const CHARS = [..."abcçdefgğhıijklmnoöprsştuüvyz", ..."0123456789", ...".,?!:()-"];
+  const CHARS = [..."abcçdefgğhıijklmnoöprsştuüvyz", ..."0123456789", ...".,?!:()-", ..."qwx+=/%"];
   const REPS = 5;
   // Kutu çizgileri (kutu yüksekliğine oranla): üst, orta (x-yüksekliği), taban, alt.
   const TOP = 0.2, MID = 0.44, BASE = 0.7, DESC = 0.9;
@@ -42,12 +42,65 @@
     if (x0 > x1) { x0 = 450; x1 = 550; }
     return { x0: x0 / 1000, x1: x1 / 1000 };
   }
+  /* Her çizimi doğru çizgilere hizalar ve aynı boya getirir. Kullanıcı harfi kutuda nereye ve ne büyüklükte
+     yazarsa yazsın, satırda düzgün durur. Titrek çizgiler de hafifçe yumuşatılır. */
+  const ZONE = (() => {
+    const z = {};
+    const set = (chars, t, b) => { for (const c of chars) z[c] = [t, b]; };
+    set("acemnorsuvwxzı", MID, BASE);
+    set("bdfhklt", TOP, BASE);
+    set("0123456789", TOP + 0.02, BASE);
+    set("gpqy", MID, DESC);
+    set("j", MID - 0.08, DESC);
+    set("iöüğ", TOP + 0.06, BASE);
+    set("çş", MID, BASE + 0.1);
+    set("!?%", TOP, BASE);
+    set("()", TOP - 0.02, DESC - 0.04);
+    set("/", TOP, BASE + 0.04);
+    set(":", MID + 0.02, BASE);
+    set("+=", MID - 0.02, BASE - 0.06);
+    return z;
+  })();
+  const normCache = new WeakMap();
+  function smooth(st) {
+    if (st.length < 8) return st;
+    const out = [st[0], st[1]];
+    for (let i = 2; i < st.length - 2; i += 2) {
+      out.push(Math.round((st[i - 2] + 2 * st[i] + st[i + 2]) / 4), Math.round((st[i - 1] + 2 * st[i + 1] + st[i + 3]) / 4));
+    }
+    out.push(st[st.length - 2], st[st.length - 1]);
+    return out;
+  }
+  function normalize(strokes, ch) {
+    let n = normCache.get(strokes); if (n) return n;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const st of strokes) for (let i = 0; i < st.length; i += 2) { x0 = Math.min(x0, st[i]); x1 = Math.max(x1, st[i]); y0 = Math.min(y0, st[i + 1]); y1 = Math.max(y1, st[i + 1]); }
+    if (x0 > x1) { normCache.set(strokes, strokes); return strokes; }
+    const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0), low = ch.toLocaleLowerCase("tr");
+    let k, ty, tx;
+    if (ch === "." || ch === ",") {             // nokta ve virgül: küçük, taban çizgisinde
+      k = Math.min(60 / Math.max(w, h), 1.5); ty = BASE * 1000 - (ch === "," ? h * k * 0.4 : h * k);
+    } else if (ch === "-") {                    // tire: orta yükseklikte kısa çizgi
+      k = 170 / w; ty = (MID + 0.1) * 1000 - h * k / 2;
+    } else {
+      const zone = ZONE[low] || [TOP, BASE];
+      k = (zone[1] - zone[0]) * 1000 / h;
+      k = Math.min(k, 700 / w);                 // çok geniş olmasın
+      ty = zone[0] * 1000 + ((zone[1] - zone[0]) * 1000 - h * k) / 2;
+    }
+    tx = 500 - w * k / 2;
+    n = strokes.map(st => { const o = []; for (let i = 0; i < st.length; i += 2) o.push(Math.round(tx + (st[i] - x0) * k), Math.round(ty + (st[i + 1] - y0) * k)); return smooth(o); });
+    normCache.set(strokes, n);
+    return n;
+  }
   function glyphFor(ch) {
     const g = profile && profile.g;
     if (!g) return null;
-    if (g[ch] && g[ch].length) return { list: g[ch], scale: 1 };
+    if (g[ch] && g[ch].length) return { list: g[ch].map(v => normalize(v, ch)), scale: 1 };
     const low = ch.toLocaleLowerCase("tr");
-    if (low !== ch && g[low] && g[low].length) return { list: g[low], scale: 1.28 };
+    // büyük harf: küçük harfin biraz büyüğü, taban çizgisinde durur
+    if (low !== ch && g[low] && g[low].length) return { list: g[low].map(v => normalize(v, low)), scale: 1.22, cap: true };
+    if (ch === "I" && g["ı"] && g["ı"].length) return { list: g["ı"].map(v => normalize(v, "ı")), scale: 1.3, cap: true };
     return null;
   }
   function strokePath(ctx, s, ox, oy, k, rot, cx, cy) {
@@ -70,7 +123,7 @@
       const ops = []; let wx = 0;
       for (const ch of w) {
         const gl = glyphFor(ch);
-        if (!gl) { const adv = size * 0.55; ops.push({ ch, fallback: true, x: wx, adv }); wx += adv; continue; }
+        if (!gl) { const adv = size * (/[\s'"`]/.test(ch) ? 0.3 : 0.6); ops.push({ ch, fallback: true, x: wx, adv, dy: 0 }); wx += adv; continue; }
         let vi = Math.floor(Math.random() * gl.list.length);
         if (gl.list.length > 1 && vi === last[ch]) vi = (vi + 1) % gl.list.length;
         last[ch] = vi;
@@ -78,11 +131,11 @@
         let bb = bbCache.get(strokes); if (!bb) { bb = bbox(strokes); bbCache.set(strokes, bb); }
         const sc = gl.scale * rnd(0.94, 1.06);
         const width = (bb.x1 - bb.x0) * k * sc;
-        const gap = size * (/[.,:!]/.test(ch) ? 0.06 : 0.1) * rnd(0.7, 1.3);
-        ops.push({ ch, strokes, bb, sc, x: wx, rot: rnd(-0.05, 0.05), dy: rnd(-0.035, 0.035) * size });
+        const gap = size * (/[.,:!]/.test(ch) ? 0.08 : 0.15) * rnd(0.8, 1.2);
+        ops.push({ ch, strokes, bb, sc, x: wx, rot: rnd(-0.035, 0.035), dy: rnd(-0.025, 0.025) * size });
         wx += width + gap;
       }
-      const space = size * rnd(0.38, 0.6);
+      const space = size * rnd(0.5, 0.7);
       if (maxW && x > 0 && x + wx > maxW) { lines.push([]); x = 0; }
       lines[lines.length - 1].push({ x, ops, w: wx });
       x += wx + space;
@@ -98,18 +151,18 @@
     ctx.strokeStyle = opt.color || "#1b2a6b"; ctx.fillStyle = ctx.strokeStyle;
     ctx.lineCap = "round"; ctx.lineJoin = "round";
     lay.lines.forEach((line, li) => {
-      const slope = rnd(-0.025, 0.025), phase = rnd(0, 6.28), amp = size * rnd(0.03, 0.08);
+      const slope = rnd(-0.015, 0.015), phase = rnd(0, 6.28), amp = size * rnd(0.02, 0.05);
       let drift = 0;
       const lx = x0 + rnd(-0.08, 0.08) * size;
       const by = y0 + li * lh;
       for (const word of line) for (const op of word.ops) {
         const gx = lx + word.x + op.x;
-        drift = Math.max(-size * 0.12, Math.min(size * 0.12, drift + rnd(-0.02, 0.02) * size));
+        drift = Math.max(-size * 0.07, Math.min(size * 0.07, drift + rnd(-0.012, 0.012) * size));
         const baseY = by + slope * (gx - x0) + Math.sin(gx / (size * 3.2) + phase) * amp + drift;
-        if (op.fallback) { ctx.font = `${size * 1.35}px Caveat, cursive`; ctx.fillText(op.ch, gx, baseY); continue; }
+        if (op.fallback) { ctx.font = `600 ${size * 1.3}px Caveat, cursive`; ctx.fillText(op.ch, gx, baseY + op.dy); continue; }
         const kk = k * op.sc;
         const ox = gx - op.bb.x0 * kk, oy = baseY + op.dy - BASE * kk;
-        ctx.lineWidth = Math.max(1, size * rnd(0.07, 0.09));
+        ctx.lineWidth = Math.max(1, size * rnd(0.062, 0.072));
         ctx.beginPath();
         const cx = gx + (op.bb.x1 - op.bb.x0) * kk / 2, cy = baseY - size / 2;
         for (const s of op.strokes) strokePath(ctx, s, ox, oy, kk, op.rot, cx, cy);
@@ -242,7 +295,7 @@
   function showStep() {
     const c = CHARS[cur.ci];
     $("hwCh").textContent = c; $("hwRep").textContent = (cur.rep + 1) + " / " + REPS;
-    $("hwTip").textContent = /[gğjpyç]/.test(c) ? "Kuyruğu mavi çizginin altına insin." : /[bdfhklt]/.test(c) ? "Uzun harf: üstteki kesik çizgiye kadar çık." : /[0-9]/.test(c) ? "Rakamı üst kesik çizgiyle mavi çizgi arasına yaz." : /[.,:!?()-]/.test(c) ? "İşareti normalde nereye yazıyorsan oraya koy." : "Harfin gövdesi orta kesik çizgiye kadar çıksın.";
+    $("hwTip").textContent = /[gğjpyç]/.test(c) ? "Kuyruğu mavi çizginin altına insin." : /[bdfhklt]/.test(c) ? "Uzun harf: üstteki kesik çizgiye kadar çık." : /[0-9]/.test(c) ? "Rakamı üst kesik çizgiyle mavi çizgi arasına yaz." : /[.,:!?()\-+=\/%]/.test(c) ? "İşareti normalde nereye yazıyorsan oraya koy." : /[qwx]/.test(c) ? "Az kullanılan harf, ama yaz ki yazın hiç normal fonta dönmesin." : "Harfin gövdesi orta kesik çizgiye kadar çıksın.";
     const done = countDone();
     $("hwFill").style.width = (done / total() * 100) + "%";
     $("hwSub").textContent = done + " / " + total();
