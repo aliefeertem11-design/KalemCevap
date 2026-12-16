@@ -127,6 +127,21 @@ details.card summary{cursor:pointer;font-weight:600;font-size:.95rem;list-style-
 .ans.off{opacity:.25;text-decoration:line-through}
 .ans.drag{cursor:grabbing;background:rgba(47,93,138,.14)}
 .ans .mk{position:absolute;font-family:var(--sans);font-weight:700}
+.notebar{gap:10px;align-items:center}
+.notectl{display:flex;flex-direction:column;gap:10px}
+.notectl .nrow{display:grid;grid-template-columns:7.5em minmax(0,1fr);align-items:center;gap:10px}
+.notectl .nl{font-size:.88rem;color:var(--muted)}.notectl output{color:var(--ui);font-variant-numeric:tabular-nums;margin-left:4px}
+.notectl input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
+.notectl .chips label{font-size:1.15rem;padding:.25rem .7rem}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.swatches button,.swatches .custom{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);background:var(--c);cursor:pointer;padding:0;position:relative;overflow:hidden}
+.swatches button[aria-pressed="true"]{outline:3px solid var(--accent);outline-offset:2px}
+.swatches .custom{background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
+.swatches .custom input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.btn.danger{color:var(--err);border-color:color-mix(in srgb,var(--err) 50%,var(--line))}
+.pg.placing{cursor:crosshair;outline:2px dashed var(--accent);outline-offset:3px}
+.ans.note{transform-origin:0 0;white-space:pre}
+@media (max-width:520px){.notectl .nrow{grid-template-columns:1fr;gap:4px}}
 .skipbox{border:2px solid #e0a12e;background:color-mix(in srgb,#e0a12e 14%,var(--card));border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;color:var(--ui)}
 .skipbox b{font-size:1rem}.skipbox ul{margin:0;padding-left:1.2em}.skipbox span{font-size:.86rem;color:var(--muted)}
 .ans.graph{white-space:normal;cursor:move;padding:0}
@@ -314,6 +329,7 @@ body.hw-open{overflow:hidden}
     <div class="seg">
       <input type="radio" name="mode" id="m-ans" value="ans" checked><label for="m-ans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4L8 20H4v-4z"/></svg><b>Cevapla</b><span>Cevapları ödevin üstüne yazar</span></label>
       <input type="radio" name="mode" id="m-check" value="check"><label for="m-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><b>Kontrol et</b><span>Senin cevaplarını işaretler, ipucu verir</span></label>
+      <input type="radio" name="mode" id="m-write" value="write"><label for="m-write"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 20h6"/></svg><b>Yazı ekle</b><span>Kendi notunu el yazısıyla PDF'e ekle</span></label>
       <input type="radio" name="mode" id="m-quiz" value="quiz"><label for="m-quiz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></svg><b>Çalışma kartı</b><span>Konudan kart ve test hazırlar</span></label>
     </div>
   </section>
@@ -337,8 +353,8 @@ body.hw-open{overflow:hidden}
     <ul class="files" id="refList"></ul>
   </details>
 
-  <div class="stephead"><span>3</span>Ayarlar</div>
-  <section class="card settings" aria-label="Ayarlar">
+  <div class="stephead" data-for="ans check quiz"><span>3</span>Ayarlar</div>
+  <section class="card settings" aria-label="Ayarlar" data-for="ans check quiz">
     <fieldset data-for="ans">
       <legend>Metin uzunluğu</legend>
       <div class="chips">
@@ -376,7 +392,7 @@ body.hw-open{overflow:hidden}
     <label class="check" data-for="ans"><input type="checkbox" id="explain"><span>Her cevabın nedenini de açıkla <span class="hint">Ödeve yazılmaz. Ayrı bir sayfa olarak indirirsin.</span></span></label>
   </section>
 
-  <section class="card" data-for="ans" aria-label="Kalem">
+  <section class="card" data-for="ans write" aria-label="Kalem">
     <fieldset>
       <legend>Kalem rengi</legend>
       <div class="chips">
@@ -429,10 +445,11 @@ body.hw-open{overflow:hidden}
     </div>
     <div class="tabs" id="docTabs" role="tablist"></div>
     <div class="skipbox" id="skipBox" role="alert" hidden></div>
+    <div class="row notebar" id="noteBar"><button class="btn primary" id="addNote" type="button"><span aria-hidden="true">+</span> Yazı ekle</button><span class="hint" id="placeHint" hidden>Yazıyı koymak istediğin yere dokun.</span><button class="btn small" id="cancelPlace" type="button" hidden>Vazgeç</button></div>
     <p class="hint" style="margin:0" id="edHint">Yazıya dokun: düzelt. Basılı tutup sürükle: taşı. Listedeki kutucuğu kaldırırsan o cevap yazılmaz.</p>
     <div class="pages" id="edPages"></div>
     <div>
-      <div class="lbl">Cevaplar</div>
+      <div class="lbl" id="edListLbl">Cevaplar</div>
       <ul class="alist" id="edList"></ul>
     </div>
     <div class="row">
@@ -480,12 +497,31 @@ body.hw-open{overflow:hidden}
   <div class="in">
     <div class="row" style="justify-content:space-between"><b id="shTitle">Cevap</b><button class="x" id="shClose" aria-label="Kapat">×</button></div>
     <textarea id="shText" rows="3"></textarea>
+    <div class="notectl" id="shNote" hidden>
+      <div class="nrow"><span class="nl">Yazı tipi</span><div class="chips" id="nFont">
+        <input type="radio" name="nfont" id="nf-caveat" value="caveat"><label for="nf-caveat" style="font-family:KC-caveat,var(--hand)">Merhaba</label>
+        <input type="radio" name="nfont" id="nf-kalam" value="kalam"><label for="nf-kalam" style="font-family:KC-kalam,var(--hand)">Merhaba</label>
+        <input type="radio" name="nfont" id="nf-patrick" value="patrick"><label for="nf-patrick" style="font-family:KC-patrick,var(--hand)">Merhaba</label>
+      </div></div>
+      <div class="nrow"><span class="nl">Renk</span><div class="swatches" id="nColor">
+        <button type="button" data-c="#141414" aria-label="Siyah" style="--c:#141414"></button>
+        <button type="button" data-c="#14298c" aria-label="Mavi" style="--c:#14298c"></button>
+        <button type="button" data-c="#b3261e" aria-label="Kırmızı" style="--c:#b3261e"></button>
+        <button type="button" data-c="#1d6b3a" aria-label="Yeşil" style="--c:#1d6b3a"></button>
+        <button type="button" data-c="#55565c" aria-label="Kurşun kalem" style="--c:#55565c"></button>
+        <label class="custom" aria-label="Başka renk"><input type="color" id="nCustom" value="#7a3cb8"></label>
+      </div></div>
+      <label class="nrow"><span class="nl">Boyut <output id="nSizeV"></output></span><input type="range" id="nSize" min="8" max="48" step="1"></label>
+      <label class="nrow"><span class="nl">Satır aralığı <output id="nLineV"></output></span><input type="range" id="nLine" min="0.9" max="2.4" step="0.05"></label>
+      <label class="nrow"><span class="nl">Döndür <output id="nRotV"></output></span><input type="range" id="nRot" min="-90" max="90" step="1"></label>
+    </div>
     <p class="hint" id="shWhy" style="margin:0"></p>
     <div class="row">
       <button class="btn primary" id="shSave">Kaydet</button>
       <button class="btn" id="shSmaller" aria-label="Yazıyı küçült">A−</button>
       <button class="btn" id="shBigger" aria-label="Yazıyı büyüt">A+</button>
-      <label class="check" style="margin-left:auto"><input type="checkbox" id="shOn"><span>Bu cevabı yaz</span></label>
+      <button class="btn danger" id="shDel" type="button" hidden>Sil</button>
+      <label class="check" style="margin-left:auto" id="shOnWrap"><input type="checkbox" id="shOn"><span>Bu cevabı yaz</span></label>
     </div>
   </div>
 </div>
@@ -615,7 +651,7 @@ const PEN_CSS = {black:"#141414", blue:"#14298c", pencil:"rgba(77,77,82,.9)"};
 function applyMode(){
   const m = getVal("mode") || "ans";
   document.querySelectorAll("[data-for]").forEach(el => { el.hidden = !el.dataset.for.split(" ").includes(m); });
-  $("go").textContent = {ans:"Cevapla ve PDF'e yaz", check:"Cevaplarımı kontrol et", quiz:"Kartları hazırla"}[m];
+  $("go").textContent = {ans:"Cevapla ve PDF'e yaz", check:"Cevaplarımı kontrol et", quiz:"Kartları hazırla", write:"Düzenleyiciyi aç"}[m];
 }
 document.querySelectorAll('input[name="mode"]').forEach(el => el.addEventListener("change", () => { applyMode(); saveSettings(); }));
 document.querySelectorAll(".settings input,.settings textarea,[data-for] input,#scan").forEach(el => el.addEventListener("change", saveSettings));
@@ -1116,8 +1152,39 @@ function planChecks(info, list, font){
   });
   return items;
 }
+/* ---------- kullanıcının eklediği yazılar (notlar) ---------- */
+let PLACING = false;
+const NOTE_DEF = {font: "caveat", color: "#14298c", size: 18, line: 1.3, rot: 0};
+function noteStyle(){ try { return {...NOTE_DEF, ...JSON.parse(localStorage.getItem("kc-note") || "{}")}; } catch { return {...NOTE_DEF}; } }
+function saveNoteStyle(it){ try { localStorage.setItem("kc-note", JSON.stringify({font: it.font, color: it.color, size: it.size, line: it.lineH/it.size, rot: it.rot})); } catch {} }
+function noteLines(it){
+  const f = measurer(it.font), out = [];
+  for (const para of String(it.text || "").split("\n")){
+    if (!para.trim()){ out.push(""); continue; }
+    out.push(...wrap(f, safeText(f, para), it.size, it.maxW));
+  }
+  return out.length ? out : [""];
+}
+function hexRgb(h){ const m = /^#?([0-9a-f]{6})$/i.exec(String(h || "")); const n = m ? parseInt(m[1], 16) : 0x141414; return [(n >> 16 & 255)/255, (n >> 8 & 255)/255, (n & 255)/255]; }
+function newNote(d, pi, x, top){
+  const st = noteStyle(), pg = d.info.pages[pi];
+  const it = {id: uid(), kind: "note", no: "", why: "", text: "", page: pi, x, y: top + st.size*0.92, size: st.size, lineH: st.size*st.line, font: st.font, color: st.color, rot: st.rot, tilt: 0, on: true, seed: Math.floor(Math.random()*1e9)};
+  it.maxW = Math.max(60, pg.w - x - 12);
+  it.lines = noteLines(it);
+  d.items.push(it);
+  return it;
+}
+function setPlacing(on){
+  PLACING = on;
+  $("placeHint").hidden = $("cancelPlace").hidden = !on; $("addNote").hidden = on;
+  document.querySelectorAll("#edPages .pg").forEach(el => el.classList.toggle("placing", on));
+}
+$("addNote").onclick = () => setPlacing(true);
+$("cancelPlace").onclick = () => setPlacing(false);
+
 function rewrap(it, doc){
   if (it.kind === "graph") return;
+  if (it.kind === "note"){ it.lines = noteLines(it); return; }
   const font = measurer(doc.font);
   if (it.page < 0){ it.lines = null; return; }
   it.lines = it.stack ? Array.from(safeText(font, it.text).replace(/\s+/g, "")) : wrap(font, safeText(font, it.text), it.size, it.maxW);
@@ -1343,6 +1410,8 @@ async function renderDoc(d){
   const pdf = await PDFDocument.load(d.bytes, {ignoreEncryption: true});
   pdf.registerFontkit(fontkit);
   const font = await pdf.embedFont(fontBytes(d.font), {subset: true});
+  const FONTS = {[d.font]: font};
+  const fontFor = async k => FONTS[k] || (FONTS[k] = await pdf.embedFont(fontBytes(k), {subset: true}));
   const pages = pdf.getPages();
   const col = d.mode === "check" ? [0.82, 0.1, 0.1, 1] : PEN_RGB[d.color] || PEN_RGB.black;
   const color = col.slice(0, 3), opacity = col[3];
@@ -1356,6 +1425,18 @@ async function renderDoc(d){
     const rnd = rng(it.seed);
     if (it.kind === "check") drawMark(page, it.mark, it.x, it.y, it.size, conv);
     if (it.kind === "graph"){ drawGraph(page, font, it, conv, color, opacity, rnd); continue; }
+    if (it.kind === "note"){
+      if (!String(it.text).trim()) continue;
+      const nf = await fontFor(it.font), c = hexRgb(it.color), a = (it.rot || 0)*Math.PI/180;
+      const ax = it.x, ay = it.y - it.size*0.92, cos = Math.cos(a), sin = Math.sin(a);
+      it.lines.forEach((ln, i) => {
+        if (!ln) return;
+        const dx = 0, dy = it.y + i*it.lineH - ay;
+        const q = conv(ax + dx*cos - dy*sin, ay + dx*sin + dy*cos);
+        page.drawText(safeText(nf, ln), {x: q.x, y: q.y, size: it.size*q.k, font: nf, color: PDFLib.rgb(...c), rotate: PDFLib.degrees(-(it.rot || 0))});
+      });
+      continue;
+    }
     it.lines.forEach((ln, i) => {
       const t = safeText(font, ln);
       drawHand(page, font, t, it.x, it.y + i*it.lineH, it.size, conv, color, opacity, it.tilt || 0, d.natural && it.kind === "answer", rnd, it.maxW || 9999);
@@ -1440,8 +1521,11 @@ function drawEditor(){
     b.onclick = () => { CUR = i; drawEditor(); }; tabs.append(b);
   });
   const isCheck = d.mode === "check";
-  $("edTitle").textContent = isCheck ? "Kontrol sonucu" : "Kontrol et ve düzelt";
-  $("edHint").textContent = isCheck ? "Kırmızı notlar senin için. Nota dokun: değiştir. Sürükle: taşı." : "Yazıya dokun: düzelt. Basılı tutup sürükle: taşı. Listedeki kutucuğu kaldırırsan o cevap yazılmaz.";
+  const isWrite = d.mode === "write";
+  $("edTitle").textContent = isCheck ? "Kontrol sonucu" : isWrite ? "Yazı ekle ve düzenle" : "Kontrol et ve düzelt";
+  $("noteBar").hidden = isCheck; $("redo").hidden = isWrite;
+  $("edListLbl").textContent = isWrite ? "Yazılar" : isCheck ? "Notlar" : "Cevaplar";
+  $("edHint").textContent = isCheck ? "Kırmızı notlar senin için. Nota dokun: değiştir. Sürükle: taşı." : isWrite ? "+ Yazı ekle ile sayfaya yazı koy. Yazıya dokun: düzenle, rengini, boyutunu ve açısını değiştir. Sürükle: taşı." : "Yazıya dokun: düzelt. Basılı tutup sürükle: taşı. Listedeki kutucuğu kaldırırsan o cevap yazılmaz. + Yazı ekle ile kendi notunu da ekleyebilirsin.";
   const sc = $("score");
   if (isCheck){ const ok = d.items.filter(i => i.mark === "ok").length; sc.textContent = ok + " / " + d.items.length + " doğru"; sc.hidden = false; } else sc.hidden = true;
   $("whyBtn").hidden = !DOCS.some(dd => dd.items.some(it => it.kind === "answer" && it.why));
@@ -1459,7 +1543,14 @@ function drawEditor(){
   const color = isCheck ? "#cc1a1a" : PEN_CSS[d.color] || PEN_CSS.black;
   const fam = "KC-" + d.font + ",var(--hand)";
   d.info.pages.forEach((pg, pi) => {
-    const wrapEl = document.createElement("div"); wrapEl.className = "pg";
+    const wrapEl = document.createElement("div"); wrapEl.className = "pg" + (PLACING ? " placing" : "");
+    wrapEl.addEventListener("pointerdown", e => {
+      if (!PLACING || e.target.closest(".ans")) return;
+      e.preventDefault();
+      const r = wrapEl.getBoundingClientRect();
+      const it = newNote(d, pi, (e.clientX - r.left)/r.width*pg.w, (e.clientY - r.top)/r.height*pg.h);
+      setPlacing(false); openSheet(it);
+    });
     const img = document.createElement("img"); img.src = pageImg(pg); img.alt = "Sayfa " + (pi+1); img.draggable = false;
     wrapEl.append(img);
     d.items.filter(it => it.page === pi && it.lines).forEach(it => wrapEl.append(it.kind === "graph" ? graphEl(it, pg, color) : answerEl(it, pg, color, fam)));
@@ -1472,8 +1563,8 @@ function drawEditor(){
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = it.on; cb.setAttribute("aria-label", "Soru " + it.no + " yazılsın");
     cb.onchange = () => { it.on = cb.checked; drawEditor(); };
     const body = document.createElement("div"); body.className = "body";
-    const no = document.createElement("span"); no.className = "no"; no.textContent = it.no ? it.no + "." : "•";
-    const tx = document.createElement("span"); tx.textContent = it.text;
+    const no = document.createElement("span"); no.className = "no"; no.textContent = it.kind === "note" ? "✎" : it.no ? it.no + "." : "•";
+    const tx = document.createElement("span"); tx.textContent = it.kind === "note" ? (it.text.trim() || "Boş yazı") : it.text;
     body.append(no);
     if (it.kind === "check"){ const st = document.createElement("span"); st.className = it.mark === "ok" ? "st-ok" : "st-x"; st.textContent = it.mark === "ok" ? "Doğru. " : it.mark === "x" ? "Yanlış. " : "Boş. "; body.append(st); }
     body.append(tx);
@@ -1494,7 +1585,13 @@ function answerEl(it, pg, color, fam){
   el.style.color = color;
   el.style.fontFamily = fam;
   el.style.transform = "rotate(" + (-(it.tilt||0)) + "deg)";
-  if (it.lines.some(hasMath)){ el.textContent = ""; it.lines.forEach((l, i) => { if (i) el.append("\n"); el.append(mathHTML(l)); }); }
+  if (it.kind === "note"){
+    el.classList.add("note");
+    el.style.color = it.color; el.style.fontFamily = "KC-" + it.font + ",var(--hand)";
+    el.style.transform = "rotate(" + (it.rot || 0) + "deg)";
+    el.textContent = it.lines.join("\n") || " ";
+    if (!it.text.trim()) el.style.opacity = ".45";
+  } else if (it.lines.some(hasMath)){ el.textContent = ""; it.lines.forEach((l, i) => { if (i) el.append("\n"); el.append(mathHTML(l)); }); }
   else el.textContent = it.lines.join("\n");
   if (it.kind === "check"){
     const mk = document.createElement("span"); mk.className = "mk";
@@ -1503,7 +1600,7 @@ function answerEl(it, pg, color, fam){
     el.append(mk);
   }
   el.setAttribute("role", "button"); el.tabIndex = 0;
-  el.setAttribute("aria-label", "Cevap " + it.no + ": " + it.text);
+  el.setAttribute("aria-label", (it.kind === "note" ? "Yazı: " : "Cevap " + it.no + ": ") + it.text);
   el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); openSheet(it); } });
   let start = null, moved = false;
   el.addEventListener("pointerdown", e => {
@@ -1527,22 +1624,44 @@ function answerEl(it, pg, color, fam){
 }
 function openSheet(it){
   SEL = it.id;
-  $("shTitle").textContent = (it.kind === "check" ? "Not " : "Cevap ") + (it.no || "");
+  const isNote = it.kind === "note";
+  $("shNote").hidden = !isNote; $("shDel").hidden = !isNote; $("shOnWrap").hidden = isNote;
+  $("shText").placeholder = isNote ? "Yazını buraya yaz. Yeni satır için Enter." : "";
+  if (isNote) fillNoteCtl(it);
+  $("shTitle").textContent = isNote ? "Yazı" : (it.kind === "check" ? "Not " : "Cevap ") + (it.no || "");
   $("shText").value = it.text;
   $("shWhy").textContent = it.why || "";
   $("shWhy").hidden = !it.why;
   $("shOn").checked = it.on;
-  const canSize = it.page >= 0;
+  const canSize = it.page >= 0 && !isNote;
   $("shSmaller").hidden = $("shBigger").hidden = !canSize;
   $("sheet").hidden = false;
   drawEditor();
   setTimeout(() => $("shText").focus(), 50);
 }
 function current(){ const d = DOCS[CUR]; return d && d.items.find(i => i.id === SEL); }
-function closeSheet(){ $("sheet").hidden = true; SEL = null; drawEditor(); }
+function dropEmptyNote(){ const d = DOCS[CUR], it = current(); if (d && it && it.kind === "note" && !it.text.trim()) d.items = d.items.filter(x => x !== it); }
+function closeSheet(){ dropEmptyNote(); $("sheet").hidden = true; SEL = null; drawEditor(); }
+function fillNoteCtl(it){
+  document.querySelectorAll('input[name="nfont"]').forEach(r => r.checked = r.value === it.font);
+  document.querySelectorAll("#nColor button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.c.toLowerCase() === String(it.color).toLowerCase())));
+  $("nSize").value = it.size; $("nSizeV").textContent = Math.round(it.size);
+  $("nLine").value = (it.lineH/it.size).toFixed(2); $("nLineV").textContent = (it.lineH/it.size).toFixed(1);
+  $("nRot").value = it.rot || 0; $("nRotV").textContent = (it.rot || 0) + "°";
+}
+function noteChanged(){ const it = current(), d = DOCS[CUR]; if (!it || it.kind !== "note") return; rewrap(it, d); saveNoteStyle(it); fillNoteCtl(it); drawEditor(); }
+$("shText").addEventListener("input", () => { const it = current(); if (it && it.kind === "note"){ it.text = $("shText").value; rewrap(it, DOCS[CUR]); drawEditor(); } });
+document.querySelectorAll('input[name="nfont"]').forEach(r => r.addEventListener("change", () => { const it = current(); if (it && it.kind === "note"){ it.font = r.value; noteChanged(); } }));
+document.querySelectorAll("#nColor button").forEach(b => b.addEventListener("click", () => { const it = current(); if (it && it.kind === "note"){ it.color = b.dataset.c; noteChanged(); } }));
+$("nCustom").addEventListener("input", () => { const it = current(); if (it && it.kind === "note"){ it.color = $("nCustom").value; noteChanged(); } });
+$("nSize").addEventListener("input", () => { const it = current(); if (!it || it.kind !== "note") return; const r = it.lineH/it.size; it.size = +$("nSize").value; it.lineH = it.size*r; noteChanged(); });
+$("nLine").addEventListener("input", () => { const it = current(); if (!it || it.kind !== "note") return; it.lineH = it.size*(+$("nLine").value); noteChanged(); });
+$("nRot").addEventListener("input", () => { const it = current(); if (!it || it.kind !== "note") return; it.rot = +$("nRot").value; noteChanged(); });
+$("shDel").onclick = () => { const d = DOCS[CUR], it = current(); if (d && it) d.items = d.items.filter(x => x !== it); $("sheet").hidden = true; SEL = null; drawEditor(); };
 $("shClose").onclick = closeSheet;
 $("shSave").onclick = () => {
   const it = current(), d = DOCS[CUR]; if (!it) return closeSheet();
+  if (it.kind === "note"){ it.text = $("shText").value; rewrap(it, d); saveNoteStyle(it); return closeSheet(); }
   it.text = $("shText").value.trim() ? (d.mode === "check" ? clean($("shText").value) : clean($("shText").value)) : it.text;
   it.on = $("shOn").checked;
   rewrap(it, d); closeSheet();
@@ -1556,7 +1675,8 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet"
 $("redo").onclick = () => {
   const d = DOCS[CUR]; if (!d || d.mode === "check") return;
   const p = pen(); d.font = p.font;
-  d.items = planAnswers(d.info, d.raw, d.layoutMode, measurer(d.font), p.mult);
+  const keep = d.items.filter(i => i.kind === "note" || i.kind === "graph");
+  d.items = planAnswers(d.info, d.raw, d.layoutMode, measurer(d.font), p.mult).concat(keep);
   drawEditor(); msg("Cevaplar yeniden yerleştirildi.");
 };
 $("whyBtn").onclick = async () => { try { download(await explanationsPdf(), "aciklamalar.pdf"); } catch (e) { console.error(e); msg("Açıklamalar hazırlanamadı.", true); } };
@@ -1681,6 +1801,11 @@ $("go").addEventListener("click", async () => {
       P.done = 0; setStage("read");
       d.info = await readPdf(d.bytes, (p, n) => { setPct(1 + 12*p/n); detail("Sayfa " + p + " / " + n); });
       P.pages = d.info.pages.length;
+      if (RUNMODE === "write"){
+        const p = pen();
+        d.mode = "write"; d.font = p.font; d.color = p.color; d.natural = false; d.items = []; d.raw = []; d.skips = [];
+        newDocs.push(d); setPct(100); continue;
+      }
       PENDING_JOB = {name: String(d.name || "").slice(0, 120), mode: RUNMODE, pages: d.info.pages.length};
       const allText = d.info.pages.map(p => p.lines.map(l => l.text).join(" ")).join(" ");
       const hasText = allText.replace(/[\s\d\W]/g, "").length > 40;
@@ -1764,13 +1889,13 @@ $("go").addEventListener("click", async () => {
       P.docT.push(performance.now()/1000 - t0);
     }
     if (RUNMODE === "quiz" && !newCards.length) throw {code: "empty"};
-    if (RUNMODE !== "quiz" && !newDocs.some(d => d.items.length)) throw {code: "empty"};
+    if (RUNMODE !== "quiz" && RUNMODE !== "write" && !newDocs.some(d => d.items.length)) throw {code: "empty"};
     P.base = 0; P.span = 100; setPct(100); setStage("end"); stopProgress();
     $("peta").textContent = "Tamamlandı";
     if (RUNMODE === "quiz"){ CARDS = newCards; detail(CARDS.length + " kart hazır"); showQuiz(); $("quiz").scrollIntoView({behavior: "smooth", block: "start"}); }
     else {
       DOCS = newDocs; CUR = 0; SEL = null;
-      detail(DOCS.reduce((n, d) => n + d.items.length, 0) + (RUNMODE === "check" ? " soru kontrol edildi" : " cevap hazır"));
+      detail(RUNMODE === "write" ? "Düzenleyici hazır. Yazı eklemek için + Yazı ekle'ye bas." : DOCS.reduce((n, d) => n + d.items.length, 0) + (RUNMODE === "check" ? " soru kontrol edildi" : " cevap hazır"));
       $("editor").hidden = false; drawEditor();
       $("editor").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start"});
     }
