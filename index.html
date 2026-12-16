@@ -534,7 +534,7 @@ body.hw-open{overflow:hidden}
 <script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
 <script src="fonts.js"></script>
 <script src="hand.js"></script>
-<script src="placement.js?v=2"></script>
+<script src="placement.js?v=3"></script>
 <script>
 
 /* ================= Kalem Cevap: app ================= */
@@ -1043,6 +1043,24 @@ function planAnswers(info, answers, mode, font, mult){
   };
   const lineAnswers = [], usedBlank = new Set();
   answers.forEach((a, k) => {
+    // Numaralı metin sorularında K etiketi yanlış eşleşse bile kendi alanını bul.
+    const sameNo = answers.filter(x => String(x.no) === String(a.no)).length;
+    const area = mode === "text" && sameNo === 1
+      ? KCPlacement.questionArea(info.pages, a.no, (parseInt(a.s)||1)-1) : null;
+    if (area){
+      const tagged = allBoxes[normId(a.kutu)];
+      const validCell = tagged && !tagged.ruled && tagged.pi === area.page &&
+        tagged.top >= area.last.yBase-2 && tagged.bottom <= area.bottom;
+      const inline = /_{3,}|\.{4,}|…{2,}/.test(area.last.text || "");
+      if (validCell && !inline && !used.has(tagged.id)){
+        used.add(tagged.id); placeZone(a, tagged, safeText(font, a.answer), k); return;
+      }
+      if (area.zone && !inline && !used.has(area.zone.id)){
+        used.add(area.zone.id); placeZone(a, {...area.zone, pi:area.page}, safeText(font, a.answer), k); return;
+      }
+      const anchored = {...a, s:area.page+1, l:area.last.id, n:0, kutu:null, x:null, y:null};
+      lineAnswers.push([anchored, k]); return;
+    }
     let id = normId(a.kutu), b = allBoxes[id];
     if (!b || used.has(id)){ const g = guessZone(a); if (g){ b = g; id = g.id; } }
     if (b){ used.add(id); placeZone(a, b, safeText(font, a.answer), k); return; }
@@ -1977,6 +1995,31 @@ $("go").addEventListener("click", async () => {
         newDocs.push(d);
       } else {
         const all = toList(data, "answers").filter(Boolean);
+        // Eksik numaraları bir kez yeniden sor. Var olan cevapları değiştirme.
+        const covered = new Set(all.filter(x => x.answer || x.grafik || x.yapilamaz)
+          .map(x => String(x.no ?? "").trim().replace(/[.)]$/, "")));
+        const absent = KCPlacement.numberedQuestions(d.info.pages).filter(q => !covered.has(q.no));
+        const missingPages = [...new Set(absent.map(q => q.page))];
+        for (let j = 0; j < missingPages.length; j += 3){
+          const pages = missingPages.slice(j, j+3);
+          const wanted = absent.filter(q => pages.includes(q.page));
+          try {
+            detail("Eksik sorular yeniden kontrol ediliyor.");
+            const prompt = rules() + "\nYalnızca şu eksik soruları işle. " +
+              wanted.map(q => "Sayfa " + (q.page+1) + " soru " + q.no).join(", ") +
+              "\nHer soru için no, s ve answer ver. Yazılı cevap mümkün değilse yapilamaz ver. " +
+              "K etiketi kullanma. Sadece JSON dizisi döndür.\n" + docText(d.info, pages);
+            const retry = toList(await askAI(prompt, {images:await pageImages(d.info, pages), signal:ctl.signal, tier}), "answers");
+            for (const x of retry){
+              const no = String(x.no ?? "").trim().replace(/[.)]$/, "");
+              const candidates = wanted.filter(q => q.no === no);
+              const q = candidates.length === 1 ? candidates[0] : candidates.find(q => q.page === (parseInt(x.s)||1)-1);
+              if (q && (x.answer || x.grafik || x.yapilamaz) && !covered.has(no)){
+                all.push({...x, no, s:q.page+1}); covered.add(no);
+              }
+            }
+          } catch (e){ if (e && e.code === "cancelled") throw e; }
+        }
         d.skips = all.filter(x => x.yapilamaz && !x.answer && !x.grafik).map(x => ({no: String(x.no ?? "").replace(/\.$/, ""), neden: cleanLine(String(x.yapilamaz), false) || "Bu görev yapılamıyor."}));
         const graphs = all.filter(x => x.grafik && typeof x.grafik === "object");
         const list = all.filter(x => x && x.answer)

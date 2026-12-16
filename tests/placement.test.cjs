@@ -51,3 +51,31 @@ test('preserves table cells and separate columns', () => {
   ];
   assert.equal(P.mergeRuled(zones).length, 3);
 });
+test('ignores page and grade headings', () => {
+  const pg = page(); pg.lines = [{text:'9. sınıf • Çok dersli test',yTop:10},
+    {text:'3. Sözcükleri yazınız.',yTop:50}];
+  assert.deepEqual(P.numberedQuestions([pg]).map(q => q.no), ['3']);
+});
+test('resolves the numbered question instead of an unrelated box', () => {
+  const pg = page();
+  pg.lines = [10,70,130].map((y,i) => ({
+    text:(i+1)+'. Soru metni',x0:20,x1:150,yTop:y,yBase:y+10,h:10,id:i+1
+  }));
+  pg.boxes = [25,85,145].map((y,i) => ({
+    id:'K'+(i+1),x0:20,x1:180,top:y,bottom:y+25,ruled:true
+  }));
+  const area = P.questionArea([pg], '2', 0);
+  assert.equal(area.last.id, 2);
+  assert.equal(area.zone.id, 'K2');
+  assert.equal(area.bottom, 127);
+});
+test('keeps continuation lines and inline blanks with their question', () => {
+  const pg = page();
+  pg.lines = [
+    {text:'1. Sessiz / ______',x0:20,x1:150,yTop:10,yBase:20,h:10,id:1},
+    {text:'2. Uzun soru',x0:20,x1:150,yTop:70,yBase:80,h:10,id:2},
+    {text:'devamı',x0:35,x1:120,yTop:82,yBase:92,h:10,id:3}
+  ];
+  assert.equal(P.questionArea([pg], '1', 0).last.id, 1);
+  assert.equal(P.questionArea([pg], '2', 0).last.id, 3);
+});
