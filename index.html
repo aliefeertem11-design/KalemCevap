@@ -991,6 +991,19 @@ function planAnswers(info, answers, mode, font, mult){
   };
   const putInZone = (a, b, text, k) => {
     const zh = b.bottom - b.top;
+    if (b.ruled && b.baselines?.length){
+      const iw = b.x1 - b.x0 - 14;
+      const gaps = b.baselines.slice(1).map((v,i) => v - b.baselines[i]);
+      let size = Math.min(16*mult, (gaps.length ? Math.min(...gaps) : zh)*0.72);
+      let lines = wrap(font, text, size, iw);
+      while (size > 6.5 && lines.length > b.baselines.length){
+        size -= 0.5; lines = wrap(font, text, size, iw);
+      }
+      items.push(makeItem(a, b.pi, b.x0+7, b.baselines[0]-2.5, size,
+        b.baselines.length > 1 ? (b.baselines[1]-b.baselines[0]) : size*1.05,
+        iw, lines, k, {tilt:0}));
+      return;
+    }
     if (b.fig){
       // a label on a map or picture: no full stop, small margins, centered in its box
       text = text.replace(/\.$/, ""); a = {...a, answer: a.answer.replace(/\.$/, "")};
@@ -2427,7 +2440,7 @@ function detectBoxes(pg){
       if (cs.filter(Boolean).length >= 3 && cs[2] && cs[3]) return; // right-angle marks in the corners: a drawn shape, not a box to write in
     }
     if (!bounded && (best[1] - best[0] > 45*S || best[0] > top + 4*S || best[1] < bot - 4*S)) return;
-    const z = {x0: x0/S, x1: x1/S, top: best[0]/S, bottom: best[1]/S, onLine: best[1] >= bot - 3*S};
+    const z = {x0: x0/S, x1: x1/S, top: best[0]/S, bottom: best[1]/S, onLine: best[1] >= bot - 3*S, ruled: !bounded};
     const area = (z.x1-z.x0)*(z.bottom-z.top);
     if (zones.some(o => { const w = Math.min(o.x1,z.x1)-Math.max(o.x0,z.x0), h = Math.min(o.bottom,z.bottom)-Math.max(o.top,z.top); return w > 0 && h > 0 && w*h > 0.4*area; })) return;
     zones.push(z);
@@ -2461,7 +2474,7 @@ function detectBoxes(pg){
     }
   }
   zones.sort((p, q) => (p.top - q.top) || (p.x0 - q.x0));
-  return zones;
+  return KCPlacement.mergeRuled(zones, pg.lines);
 }
 
 /* Empty answer boxes drawn ON a map or picture (e.g. "write the continent names in the boxes").

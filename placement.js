@@ -79,5 +79,20 @@
     }));
     return out;
   }
-  return {rects, overlaps, ink, printedOverlap, fit, numberedQuestions};
+  // Birden fazla yatay cevap çizgisi aynı soruya ait tek bir yazı alanıdır.
+  function mergeRuled(zones, lines = []){
+    const out = [];
+    for (const z of zones.slice().sort((a,b) => a.top-b.top || a.x0-b.x0)){
+      if (!z.ruled){ out.push({...z}); continue; }
+      const prev = out.findLast(o => o.ruled &&
+        Math.abs(o.x0-z.x0) <= 4 && Math.abs(o.x1-z.x1) <= 4 &&
+        z.top >= o.bottom-3 && z.top-o.bottom <= 10 &&
+        !lines.some(l => l.yTop < z.top && l.yBase > o.bottom &&
+          /[\p{L}\p{N}]/u.test(l.text || "")));
+      if (prev){ prev.bottom = Math.max(prev.bottom,z.bottom); prev.onLine = z.onLine; prev.baselines.push(z.bottom); }
+      else out.push({...z, baselines:[z.bottom]});
+    }
+    return out.sort((a,b) => a.top-b.top || a.x0-b.x0);
+  }
+  return {rects, overlaps, ink, printedOverlap, fit, numberedQuestions, mergeRuled};
 });

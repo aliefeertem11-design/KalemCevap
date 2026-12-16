@@ -32,3 +32,22 @@ test('avoids raster ink', () => {
   const fit=P.fit(item(),pg,[],width,bounds);
   assert(fit && fit.y>40);
 });
+test('groups consecutive writing lines into one answer area', () => {
+  const zones = [20, 40, 60].map(y => ({x0:20,x1:180,top:y,bottom:y+15,ruled:true}));
+  const result = P.mergeRuled(zones);
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0].baselines, [35,55,75]);
+});
+test('keeps writing areas separated by a printed question', () => {
+  const zones = [20, 40].map(y => ({x0:20,x1:180,top:y,bottom:y+15,ruled:true}));
+  const result = P.mergeRuled(zones, [{text:'2. Soru',yTop:36,yBase:39}]);
+  assert.equal(result.length, 2);
+});
+test('preserves table cells and separate columns', () => {
+  const zones = [
+    {x0:20,x1:80,top:20,bottom:35,ruled:true},
+    {x0:100,x1:180,top:40,bottom:55,ruled:true},
+    {x0:20,x1:80,top:40,bottom:55,ruled:false}
+  ];
+  assert.equal(P.mergeRuled(zones).length, 3);
+});
