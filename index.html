@@ -534,6 +534,7 @@ body.hw-open{overflow:hidden}
 <script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
 <script src="fonts.js"></script>
 <script src="hand.js"></script>
+<script src="placement.js"></script>
 <script>
 
 /* ================= Kalem Cevap: app ================= */
@@ -1022,11 +1023,16 @@ function planAnswers(info, answers, mode, font, mult){
       items.push(makeItem(a, b.pi, b.x0 + 7 + (k%3), b.top + 2 + size*0.95, size, size*1.18, innerW, lines, k));
     }
   };
+  const placeZone = (a, b, text, k) => {
+    const n = items.length;
+    putInZone(a, b, text, k);
+    for (let i = n; i < items.length; i++) items[i].bounds = {x0:b.x0+1, x1:b.x1-1, top:b.top+1, bottom:b.bottom-1};
+  };
   const lineAnswers = [], usedBlank = new Set();
   answers.forEach((a, k) => {
     let id = normId(a.kutu), b = allBoxes[id];
     if (!b || used.has(id)){ const g = guessZone(a); if (g){ b = g; id = g.id; } }
-    if (b){ used.add(id); putInZone(a, b, safeText(font, a.answer), k); return; }
+    if (b){ used.add(id); placeZone(a, b, safeText(font, a.answer), k); return; }
     {
       const q = findQ(a.no);
       const pg0 = info.pages[Math.min(Math.max((parseInt(a.s)||1)-1, 0), info.pages.length-1)];
@@ -1039,7 +1045,7 @@ function planAnswers(info, answers, mode, font, mult){
     if (a.l == null && a.y == null){
       // last resort: the next free box in reading order
       const z = zoneList.filter(z => !used.has(z.id)).sort((p, q) => (p.pi - q.pi) || (p.top - q.top))[0];
-      if (z){ used.add(z.id); putInZone(a, z, safeText(font, a.answer), k); return; }
+      if (z){ used.add(z.id); placeZone(a, z, safeText(font, a.answer), k); return; }
       a.s = 1; a.y = 0.9; a.x = 0.08; a.y2 = 0.97;
     }
     lineAnswers.push([a, k]);
@@ -1148,17 +1154,23 @@ function planAnswers(info, answers, mode, font, mult){
     const all = res.placed.map(p => p.text).concat(res.rest);
     items.push(makeItem(a, pi, f.x, f.y, f.size, lh, region.x1 - f.x - 4, all, k, {text: label + a.answer, labeled: true}));
   });
-  const boxOf = it => { const w = Math.max(...it.lines.map(l => font.widthOfTextAtSize(l, it.size)), 10); return {x0: it.x, x1: it.x + w, y0: it.y - it.size*0.85, y1: it.y + it.lineH*(it.lines.length-1) + it.size*0.3}; };
-  for (let i = 0; i < items.length; i++){
-    const it = items[i]; if (!it.lines) continue;
-    for (let tries = 0; tries < 6; tries++){
-      const b = boxOf(it);
-      const hit = items.slice(0, i).find(o => o.page === it.page && o.lines && (() => { const c = boxOf(o); return b.x0 < c.x1 && b.x1 > c.x0 && b.y0 < c.y1 && b.y1 > c.y0; })());
-      if (!hit) break;
-      const c = boxOf(hit), pg = info.pages[it.page];
-      const ny = c.y1 + it.size*0.95 + 2;
-      if (ny + it.lineH*(it.lines.length-1) > pg.h - 20) break;
-      it.y = ny;
+  const occupied = new Map();
+  const questions = KCPlacement.numberedQuestions(info.pages);
+  for (const it of items){
+    const pi = it.page, pg = info.pages[pi];
+    if (!pg) continue;
+    const usedRects = occupied.get(pi) || [];
+    const qs = questions.filter(q => q.page === pi).sort((a,b) => a.top-b.top);
+    const next = qs.find(q => q.top > it.y + 2);
+    const bounds = it.bounds || {x0:12, x1:pg.w-12, top:12, bottom:next ? next.top-3 : pg.h-12};
+    const fit = KCPlacement.fit(it, pg, usedRects, (t,z) => font.widthOfTextAtSize(t,z), bounds);
+    if (fit){
+      it.y = fit.y;
+      occupied.set(pi, usedRects.concat(fit.rects));
+    } else {
+      // Cevabı kaybetme ve basılı sorunun üzerine zorla yazma.
+      it.preferredPage = pi; it.page = -1;
+      it.placementReason = "Güvenli boş alan bulunamadı.";
     }
   }
   return items;
@@ -1177,7 +1189,7 @@ function planChecks(info, list, font){
   return items;
 }
 /* ---------- kullanıcının eklediği yazılar (notlar) ---------- */
-let PLACING = false;
+let PLACING = false, PLACING_ANSWER = null;
 const NOTE_DEF = {font: "caveat", color: "#14298c", size: 18, line: 1.3, rot: 0};
 function noteStyle(){ try { return {...NOTE_DEF, ...JSON.parse(localStorage.getItem("kc-note") || "{}")}; } catch { return {...NOTE_DEF}; } }
 function saveNoteStyle(it){ try { localStorage.setItem("kc-note", JSON.stringify({font: it.font, color: it.color, size: it.size, line: it.lineH/it.size, rot: it.rot})); } catch {} }
@@ -1203,14 +1215,14 @@ function setPlacing(on){
   $("placeHint").hidden = $("cancelPlace").hidden = !on; $("addNote").hidden = on;
   document.querySelectorAll("#edPages .pg").forEach(el => el.classList.toggle("placing", on));
 }
-$("addNote").onclick = () => setPlacing(true);
-$("cancelPlace").onclick = () => setPlacing(false);
+$("addNote").onclick = () => { PLACING_ANSWER = null; $("placeHint").textContent = "Yazıyı koymak istediğin yere dokun."; setPlacing(true); };
+$("cancelPlace").onclick = () => { PLACING_ANSWER = null; setPlacing(false); };
 
 function rewrap(it, doc){
   if (it.kind === "graph") return;
   if (it.kind === "note"){ it.lines = noteLines(it); return; }
   const font = measurer(doc.font);
-  if (it.page < 0){ it.lines = null; return; }
+  if (it.page < 0){ it.lines = wrap(font, safeText(font, it.text), it.size, it.maxW || 200); return; }
   it.lines = it.stack ? Array.from(safeText(font, it.text).replace(/\s+/g, "")) : wrap(font, safeText(font, it.text), it.size, it.maxW);
 }
 
@@ -1553,7 +1565,7 @@ function drawEditor(){
   tabs.hidden = DOCS.length < 2;
   DOCS.forEach((dd, i) => {
     const b = document.createElement("button"); b.textContent = dd.name; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", i === CUR ? "true" : "false");
-    b.onclick = () => { CUR = i; drawEditor(); }; tabs.append(b);
+    b.onclick = () => { CUR = i; PLACING_ANSWER = null; setPlacing(false); drawEditor(); }; tabs.append(b);
   });
   const isCheck = d.mode === "check";
   const isWrite = d.mode === "write";
@@ -1567,10 +1579,10 @@ function drawEditor(){
   const sk = $("skipBox"), skips = d.skips || [];
   sk.hidden = !skips.length; sk.textContent = "";
   if (skips.length){
-    const h = document.createElement("b"); h.textContent = skips.length === 1 ? "Bu görevi senin yapman gerekiyor" : "Bu " + skips.length + " görevi senin yapman gerekiyor";
+    const h = document.createElement("b"); h.textContent = "Kontrol edilmesi gereken sorular";
     const ul2 = document.createElement("ul");
     skips.forEach(x => { const li = document.createElement("li"); li.textContent = (x.no ? x.no + ". soru: " : "") + x.neden; ul2.append(li); });
-    const p2 = document.createElement("span"); p2.textContent = "Kalem Cevap bunları yapamaz, PDF'e de bir şey yazılmadı.";
+    const p2 = document.createElement("span"); p2.textContent = "Bu uyarıları kontrol et. Bu alanlara otomatik cevap yazılmadı.";
     sk.append(h, ul2, p2);
   }
   // pages
@@ -1583,7 +1595,16 @@ function drawEditor(){
       if (!PLACING || e.target.closest(".ans")) return;
       e.preventDefault();
       const r = wrapEl.getBoundingClientRect();
-      const it = newNote(d, pi, (e.clientX - r.left)/r.width*pg.w, (e.clientY - r.top)/r.height*pg.h);
+      const x = (e.clientX - r.left)/r.width*pg.w, top = (e.clientY - r.top)/r.height*pg.h;
+      if (PLACING_ANSWER){
+        const it = d.items.find(o => o.id === PLACING_ANSWER);
+        PLACING_ANSWER = null; setPlacing(false);
+        if (!it) return;
+        it.page = pi; it.x = Math.max(12, x); it.y = top + it.size;
+        it.maxW = Math.max(20, pg.w-it.x-16); delete it.placementReason; delete it.bounds;
+        rewrap(it, d); drawEditor(); return;
+      }
+      const it = newNote(d, pi, x, top);
       setPlacing(false); openSheet(it);
     });
     const img = document.createElement("img"); img.src = pageImg(pg); img.alt = "Sayfa " + (pi+1); img.draggable = false;
@@ -1606,7 +1627,17 @@ function drawEditor(){
     if (it.why){ const w = document.createElement("span"); w.className = "why"; w.textContent = it.kind === "check" ? "Doğru cevabı görmek için dokun." : it.why; body.append(w); }
     if (it.kind !== "graph") body.onclick = () => openSheet(it);
     else { const w = document.createElement("span"); w.className = "why"; w.textContent = "Grafiği sayfada sürükleyerek taşıyabilirsin."; body.append(w); }
-    li.append(cb, body); ul.append(li);
+    li.append(cb, body);
+    if (it.page < 0 && it.placementReason){
+      const status = document.createElement("span"); status.className = "why";
+      status.textContent = it.placementReason + " PDF'ye henüz yazılmadı.";
+      body.append(status);
+      const place = document.createElement("button"); place.className = "btn small"; place.type = "button";
+      place.textContent = "Sayfaya yerleştir";
+      place.onclick = () => { PLACING_ANSWER = it.id; $("placeHint").textContent = "Cevabın başlayacağı boş yere dokun."; setPlacing(true); $("edPages").scrollIntoView({block:"start"}); };
+      li.append(place);
+    }
+    ul.append(li);
   });
 }
 // Önizleme ve PDF aynı çizimden üretilir. Matematik yerleşimi mevcut motoru kullanır.
@@ -1752,6 +1783,9 @@ async function previewInto(bytes, box){
   }
 }
 $("build").onclick = async () => {
+  if (DOCS.some(d => d.items.some(it => it.on && it.page < 0 && it.placementReason))){
+    msg("Yerleştirilmeyen cevapları sayfaya yerleştir veya kutularını kaldır.", true); return;
+  }
   $("build").disabled = true; msg("PDF hazırlanıyor.");
   try {
     const p = pen();
@@ -1942,6 +1976,14 @@ $("go").addEventListener("click", async () => {
             return {no, kutu: x.kutu || x.box, s: x.s, l: x.l, n: x.n, x: x.x, y: x.y, y2: x.y2, answer: ans, why: x.neden ? String(x.neden).trim() : ""}; })
           .filter(x => x.answer);
         d.mode = "ans"; d.font = p.font; d.color = p.color; d.natural = p.natural;
+        const returned = new Set(all.map(x => String(x.no ?? "").replace(/\.$/, "").trim()).filter(Boolean));
+        const missing = KCPlacement.numberedQuestions(d.info.pages).filter(q => !returned.has(q.no));
+        const warned = new Set();
+        for (const q of missing){
+          if (warned.has(q.no)) continue;
+          warned.add(q.no);
+          d.skips.push({no:q.no, neden:"Sayfa " + (q.page+1) + ": Bu numara için cevap gelmedi. Kontrol et."});
+        }
         d.raw = list; d.layoutMode = hasText ? "text" : "image";
         d.items = planAnswers(d.info, list, d.layoutMode, measurer(d.font), p.mult).concat(graphItems(d.info, graphs));
         newDocs.push(d);
@@ -1950,7 +1992,7 @@ $("go").addEventListener("click", async () => {
       P.docT.push(performance.now()/1000 - t0);
     }
     if (RUNMODE === "quiz" && !newCards.length) throw {code: "empty"};
-    if (RUNMODE !== "quiz" && RUNMODE !== "write" && !newDocs.some(d => d.items.length)) throw {code: "empty"};
+    if (RUNMODE !== "quiz" && RUNMODE !== "write" && !newDocs.some(d => d.items.length || d.skips.length)) throw {code: "empty"};
     P.base = 0; P.span = 100; setPct(100); setStage("end"); stopProgress();
     $("peta").textContent = "Tamamlandı";
     if (RUNMODE === "quiz"){ CARDS = newCards; detail(CARDS.length + " kart hazır"); showQuiz(); $("quiz").scrollIntoView({behavior: "smooth", block: "start"}); }
