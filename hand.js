@@ -9,7 +9,7 @@
   const LATER_KEY = "kc-hand-later";
 
   let profile = null;          // {v:1, g:{ch:[strokes,...]}}  strokes: [[x,y,x,y,...], ...] 0..1000
-  let loaded = false, saving = null, dirty = false;
+  let loaded = false, saving = null, dirty = false, revision = 0;
   const $ = id => document.getElementById(id);
 
   /* ---------------- sunucu ---------------- */
@@ -19,7 +19,7 @@
       if (r.ok) { const j = await r.json(); profile = j.data && j.data.g ? j.data : { v: 1, g: {} }; }
       else profile = { v: 1, g: {} };
     } catch { profile = profile || { v: 1, g: {} }; }
-    loaded = true; bbCache.clear();
+    loaded = true; revision++; bbCache.clear();
     return profile;
   }
   async function save() {
@@ -131,6 +131,55 @@
     return draw(ctx, lay, x, y + size * 1.1, { ...opt, lineHeight: size * 1.75 });
   }
 
+  // PDF düzenleyicisi için ölçüm ve çizim aynı karakter geometrisini kullanır.
+  function personalLine(text, size, seed = 1, ctx = null) {
+    let state = (seed >>> 0) || 1;
+    const rand = () => { state ^= state << 13; state ^= state >>> 17; state ^= state << 5; return (state >>> 0) / 4294967296; };
+    let x = 0;
+    const k = size / (BASE - TOP);
+    for (const ch of String(text)) {
+      if (ch === " ") { x += size * 0.46; continue; }
+      const gl = glyphFor(ch);
+      if (!gl) {
+        // Kaydı olmayan işaretler için ölçülü standart yazı kullanılır.
+        if (ctx) { ctx.save(); ctx.font = size + "px sans-serif"; ctx.fillText(ch, x, 0); ctx.restore(); }
+        x += size * 0.7;
+        continue;
+      }
+      const strokes = gl.list[Math.floor(rand() * gl.list.length)];
+      let bb = bbCache.get(strokes); if (!bb) { bb = bbox(strokes); bbCache.set(strokes, bb); }
+      const kk = k * gl.scale;
+      // Örnek değişse de satır ölçüsü sabit kalsın.
+      const width = Math.max(size * 0.12, ...gl.list.map(sample => {
+        let b = bbCache.get(sample); if (!b) { b = bbox(sample); bbCache.set(sample, b); }
+        return (b.x1 - b.x0) * kk;
+      }));
+      if (ctx) {
+        ctx.save(); ctx.translate(x - bb.x0 * kk, -BASE * kk);
+        ctx.lineWidth = Math.max(1, size * 0.075);
+        ctx.lineCap = "round"; ctx.lineJoin = "round";
+        ctx.beginPath();
+        for (const stroke of strokes) if (stroke.length >= 2) strokePath(ctx, stroke, 0, 0, kk, 0, 0, 0);
+        ctx.stroke(); ctx.restore();
+      }
+      x += width + size * 0.12;
+    }
+    return x;
+  }
+  function personalImage(lines, size, lineHeight, color, seed = 1) {
+    const pad = size * 0.3, baseline = size * 1.5;
+    const width = Math.max(1, ...lines.map((line, i) => personalLine(line, size, seed + i))) + pad * 2;
+    const height = baseline + Math.max(0, lines.length - 1) * lineHeight + size * 0.7;
+    const canvas = document.createElement("canvas"), scale = Math.min(3, 8192 / Math.max(width, height));
+    canvas.width = Math.ceil(width * scale); canvas.height = Math.ceil(height * scale);
+    const ctx = canvas.getContext("2d"); ctx.scale(scale, scale);
+    ctx.strokeStyle = color; ctx.fillStyle = color;
+    lines.forEach((line, i) => {
+      ctx.save(); ctx.translate(pad, baseline + i * lineHeight);
+      personalLine(line, size, seed + i, ctx); ctx.restore();
+    });
+    return {canvas, width, height, pad, baseline};
+  }
   /* ---------------- çalışma kartı arka yüzü ---------------- */
   function paintCard(el, text) {
     if (!el) return;
@@ -262,7 +311,7 @@
     const clean = strokes.map(s => s.slice(0, 600));
     if (cur.rep < list.length) list[cur.rep] = clean; else list.push(clean);
     list.length = Math.min(list.length, REPS);
-    dirty = true; bbCache.clear(); strokes = [];
+    dirty = true; revision++; bbCache.clear(); strokes = [];
     const n = countDone();
     if (n % 10 === 0) save();
     if (redo) {
@@ -322,5 +371,6 @@
   }
   window.addEventListener("beforeunload", () => { if (dirty) navigator.sendBeacon && navigator.sendBeacon("/api/hand", new Blob([JSON.stringify({ data: profile })], { type: "application/json" })); });
 
-  window.KCHand = { onLogin, open, ready, paintCard, cardsPdf, load, _layout: layout, _draw: draw };
+  function clear() { profile = null; dirty = false; loaded = false; revision++; bbCache.clear(); }
+  window.KCHand = { onLogin, open, ready, paintCard, cardsPdf, load, clear, revision: () => revision, _layout: layout, _draw: draw, personalWidth: personalLine, personalImage };
 })();

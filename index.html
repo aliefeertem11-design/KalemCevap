@@ -404,6 +404,7 @@ body.hw-open{overflow:hidden}
     <fieldset>
       <legend>El yazısı</legend>
       <div class="chips">
+        <input type="radio" name="pfont" id="pf-personal" value="personal"><label for="pf-personal" class="fontchip">Kendi el yazım</label>
         <input type="radio" name="pfont" id="pf-caveat" value="caveat" checked><label for="pf-caveat" class="fontchip" style="font-family:KC-caveat,var(--hand)">Merhaba</label>
         <input type="radio" name="pfont" id="pf-kalam" value="kalam"><label for="pf-kalam" class="fontchip" style="font-family:KC-kalam,var(--hand)">Merhaba</label>
         <input type="radio" name="pfont" id="pf-patrick" value="patrick"><label for="pf-patrick" class="fontchip" style="font-family:KC-patrick,var(--hand)">Merhaba</label>
@@ -499,6 +500,7 @@ body.hw-open{overflow:hidden}
     <textarea id="shText" rows="3"></textarea>
     <div class="notectl" id="shNote" hidden>
       <div class="nrow"><span class="nl">Yazı tipi</span><div class="chips" id="nFont">
+        <input type="radio" name="nfont" id="nf-personal" value="personal"><label for="nf-personal">Kendi el yazım</label>
         <input type="radio" name="nfont" id="nf-caveat" value="caveat"><label for="nf-caveat" style="font-family:KC-caveat,var(--hand)">Merhaba</label>
         <input type="radio" name="nfont" id="nf-kalam" value="kalam"><label for="nf-kalam" style="font-family:KC-kalam,var(--hand)">Merhaba</label>
         <input type="radio" name="nfont" id="nf-patrick" value="patrick"><label for="nf-patrick" style="font-family:KC-patrick,var(--hand)">Merhaba</label>
@@ -556,7 +558,7 @@ async function loadMe(quiet){
     $("acctDays").textContent = days > 1500 ? "Süresiz üyelik" : days + " gün kaldı";
     $("acctUse").textContent = "Bugün " + u.used_today + "/" + u.daily_limit;
     $("adminLink").hidden = !u.admin;
-    if (!window.__kcHandInit && window.KCHand){ window.__kcHandInit = true; KCHand.onLogin(); }
+    if (!window.__kcHandInit && window.KCHand){ window.__kcHandInit = true; KCHand.onLogin().then(syncPersonalChoice); }
   } catch { if (!quiet) showGate("Bağlantı kurulamadı. İnternetini kontrol et."); }
 }
 let GMODE = "login";
@@ -604,13 +606,35 @@ $("qHandPdf").addEventListener("click", async () => {
   catch (e) { console.error(e); msg("PDF hazırlanamadı.", true); }
   finally { b.disabled = false; b.textContent = "El yazımla PDF"; }
 });
-$("logout").addEventListener("click", async () => { window.__kcHandInit = false; try { await fetch("/api/me", {method:"DELETE", credentials:"same-origin"}); } catch {} showGate(""); });
+$("logout").addEventListener("click", async () => { window.__kcHandInit = false; window.KCHand?.clear(); DOCS = []; try { await fetch("/api/me", {method:"DELETE", credentials:"same-origin"}); } catch {} showGate(""); });
 loadMe();
+function syncPersonalChoice(){
+  const ready = !!window.KCHand?.ready(), radio = $("pf-personal"), note = $("nf-personal");
+  radio.disabled = note.disabled = !ready;
+  radio.title = note.title = ready ? "Kaydedilen el yazın" : "Önce El yazını öğret bölümünü tamamla.";
+  if (ready){
+    let choice = ""; try { choice = localStorage.getItem("kc-font-choice") || "personal"; } catch {}
+    const selected = document.querySelector('input[name="pfont"][value="' + (["personal","caveat","kalam","patrick"].includes(choice) ? choice : "personal") + '"]');
+    if (selected) selected.checked = true;
+  } else if (radio.checked) $("pf-caveat").checked = true;
+}
+document.addEventListener("kchand", syncPersonalChoice);
+document.querySelectorAll('input[name="pfont"]').forEach(r => r.addEventListener("change", () => {
+  try { localStorage.setItem("kc-font-choice", r.value); } catch {}
+}));
+syncPersonalChoice();
 
 /* ---------- fonts: measuring (same numbers as the PDF) and showing in the editor ---------- */
 const fontBytes = k => Uint8Array.from(atob(window.FONTS[k]), c => c.charCodeAt(0));
 const MEAS = {};
 function measurer(key){
+  if (key === "personal"){
+    const base = measurer("caveat");
+    return {
+      widthOfTextAtSize: (t, size) => hasMath(t) || !window.KCHand?.ready() ? base.widthOfTextAtSize(t, size) : KCHand.personalWidth(t, size, 1),
+      getCharacterSet: () => base.getCharacterSet()
+    };
+  }
   if (MEAS[key]) return MEAS[key];
   const f = fontkit.create(fontBytes(key));
   const cs = f.characterSet.slice();
@@ -640,7 +664,7 @@ function saveSettings(){
 }
 function pen(){
   return {
-    font: getVal("pfont") || "caveat",
+    font: getVal("pfont") === "personal" && !window.KCHand?.ready() ? "caveat" : getVal("pfont") || "caveat",
     mult: parseFloat(getVal("psize") || "1"),
     color: getVal("pcolor") || "black",
     natural: $("scribble").checked
@@ -1409,8 +1433,9 @@ async function renderDoc(d){
   const {PDFDocument, rgb} = PDFLib;
   const pdf = await PDFDocument.load(d.bytes, {ignoreEncryption: true});
   pdf.registerFontkit(fontkit);
-  const font = await pdf.embedFont(fontBytes(d.font), {subset: true});
-  const FONTS = {[d.font]: font};
+  const baseFont = d.font === "personal" ? "caveat" : d.font;
+  const font = await pdf.embedFont(fontBytes(baseFont), {subset: true});
+  const FONTS = {[baseFont]: font};
   const fontFor = async k => FONTS[k] || (FONTS[k] = await pdf.embedFont(fontBytes(k), {subset: true}));
   const pages = pdf.getPages();
   const col = d.mode === "check" ? [0.82, 0.1, 0.1, 1] : PEN_RGB[d.color] || PEN_RGB.black;
@@ -1425,9 +1450,19 @@ async function renderDoc(d){
     const rnd = rng(it.seed);
     if (it.kind === "check") drawMark(page, it.mark, it.x, it.y, it.size, conv);
     if (it.kind === "graph"){ drawGraph(page, font, it, conv, color, opacity, rnd); continue; }
+    const personal = personalBlock(it, d);
+    if (personal){
+      const {canvas, width, height, pad, baseline} = personal;
+      const image = await pdf.embedPng(canvas.toDataURL("image/png"));
+      const theta = (it.kind === "note" ? it.rot || 0 : -(it.tilt || 0)) * Math.PI / 180;
+      const dx = -pad, dy = height - baseline;
+      const q = conv(it.x + dx*Math.cos(theta) - dy*Math.sin(theta), it.y + dx*Math.sin(theta) + dy*Math.cos(theta));
+      page.drawImage(image, {x:q.x, y:q.y, width:width*sx, height:height*sy, rotate:PDFLib.degrees(-theta*180/Math.PI)});
+      continue;
+    }
     if (it.kind === "note"){
       if (!String(it.text).trim()) continue;
-      const nf = await fontFor(it.font), c = hexRgb(it.color), a = (it.rot || 0)*Math.PI/180;
+      const nf = await fontFor(it.font === "personal" ? "caveat" : it.font), c = hexRgb(it.color), a = (it.rot || 0)*Math.PI/180;
       const ax = it.x, ay = it.y - it.size*0.92, cos = Math.cos(a), sin = Math.sin(a);
       it.lines.forEach((ln, i) => {
         if (!ln) return;
@@ -1574,6 +1609,19 @@ function drawEditor(){
     li.append(cb, body); ul.append(li);
   });
 }
+// Önizleme ve PDF aynı çizimden üretilir. Matematik yerleşimi mevcut motoru kullanır.
+const personalCache = new WeakMap();
+function personalBlock(it, d){
+  const selected = it.kind === "note" ? it.font : d.font;
+  if (selected !== "personal" || !window.KCHand?.ready() || !it.lines?.length || it.lines.some(hasMath)) return null;
+  const color = it.kind === "note" ? it.color : d.mode === "check" ? "#cc1a1a" : PEN_CSS[d.color] || PEN_CSS.black;
+  const key = JSON.stringify([it.lines, it.size, it.lineH, color, it.seed, KCHand.revision()]);
+  const old = personalCache.get(it);
+  if (old && old.key === key) return old.block;
+  const block = KCHand.personalImage(it.lines, it.size, it.lineH, color, it.seed || 1);
+  personalCache.set(it, {key, block});
+  return block;
+}
 function answerEl(it, pg, color, fam){
   const el = document.createElement("div");
   el.className = "ans" + (it.on ? "" : " off") + (SEL === it.id ? " sel" : "");
@@ -1585,7 +1633,20 @@ function answerEl(it, pg, color, fam){
   el.style.color = color;
   el.style.fontFamily = fam;
   el.style.transform = "rotate(" + (-(it.tilt||0)) + "deg)";
-  if (it.kind === "note"){
+  const personal = personalBlock(it, DOCS[CUR]);
+  if (personal){
+    const {canvas, width, height, pad, baseline} = personal;
+    el.style.left = ((it.x - pad) / pg.w * 100) + "%";
+    el.style.top = ((it.y - baseline) / pg.h * 100) + "%";
+    el.style.width = (width / pg.w * 100) + "%";
+    el.style.height = pct(height);
+    el.style.padding = "0";
+    el.style.transformOrigin = pct(pad) + " " + pct(baseline);
+    el.style.transform = "rotate(" + (it.kind === "note" ? it.rot || 0 : -(it.tilt || 0)) + "deg)";
+    const img = document.createElement("img"); img.src = canvas.toDataURL("image/png");
+    img.alt = ""; img.draggable = false; img.style.cssText = "display:block;width:100%;height:100%;pointer-events:none";
+    el.append(img);
+  } else if (it.kind === "note"){
     el.classList.add("note");
     el.style.color = it.color; el.style.fontFamily = "KC-" + it.font + ",var(--hand)";
     el.style.transform = "rotate(" + (it.rot || 0) + "deg)";
@@ -1614,8 +1675,8 @@ function answerEl(it, pg, color, fam){
     if (!moved && Math.hypot(dx, dy) < 5) return;
     moved = true; el.classList.add("drag");
     it.x = start.ix + dx*start.k; it.y = start.iy + dy*start.k;
-    el.style.left = (it.x / pg.w * 100) + "%";
-    el.style.top = ((it.y - it.size*0.92) / pg.h * 100) + "%";
+    el.style.left = ((it.x - (personal?.pad || 0)) / pg.w * 100) + "%";
+    el.style.top = ((it.y - (personal?.baseline || it.size*0.92)) / pg.h * 100) + "%";
   });
   const end = () => { if (!start) return; el.classList.remove("drag"); const wasMoved = moved; start = null; if (!wasMoved) openSheet(it); };
   el.addEventListener("pointerup", end);
