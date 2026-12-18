@@ -533,7 +533,7 @@ body.hw-open{overflow:hidden}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
 <script src="fonts.js"></script>
-<script src="hand.js?v=4"></script>
+<script src="hand.js?v=5"></script>
 <script src="placement.js?v=3"></script>
 <script>
 
@@ -1724,6 +1724,59 @@ function personalCharacters(d){
   }
   return s;
 }
+// PDF oluşturulmadan önce kullanıcı yazı biçimini açıkça onaylar.
+function askHandwriting(preview = null){
+  return new Promise(resolve => {
+    const dialog = document.createElement("dialog");
+    dialog.style.cssText = "width:min(440px,92vw);padding:22px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ui)";
+    const title = document.createElement("h2"), hint = document.createElement("p");
+    title.textContent = preview ? "El yazını onayla" : "Cevaplar nasıl yazılsın?";
+    hint.textContent = preview ? "Önizleme uygunsa kişisel el yazını onayla." : "Kendi el yazını seçersen eksik harfleri beşer kez yazman istenecek.";
+    dialog.append(title, hint);
+    if (preview) {
+      preview.style.cssText = "display:block;max-width:100%;height:auto;background:white;border-radius:8px;margin:12px 0";
+      dialog.append(preview);
+    }
+    const row = document.createElement("div"); row.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:16px";
+    const old = document.createElement("button"), personal = document.createElement("button");
+    old.type = personal.type = "button"; old.className = "btn"; personal.className = "btn primary";
+    old.textContent = "Eski fontla devam et";
+    personal.textContent = preview ? "El yazımı onayla" : "Kendi el yazımı kullan";
+    const finish = answer => { dialog.close(); dialog.remove(); resolve(answer); };
+    old.onclick = () => finish(false); personal.onclick = () => finish(true);
+    dialog.addEventListener("cancel", e => { e.preventDefault(); finish(false); }, {once:true});
+    row.append(old, personal); dialog.append(row); document.body.append(dialog); dialog.showModal();
+    old.focus();
+  });
+}
+function setAnswerFont(font){
+  for (const d of DOCS){
+    d.font = font;
+    for (const it of d.items){
+      if (it.kind === "note" && it.font === "personal" && font !== "personal") it.font = font;
+      rewrap(it, d);
+    }
+  }
+  const radio = document.querySelector('input[name="pfont"][value="'+font+'"]');
+  if (radio) radio.checked = true;
+  try { localStorage.setItem("kc-font-choice", font); } catch {}
+}
+async function chooseAnswerHandwriting(){
+  const usePersonal = await askHandwriting();
+  if (!usePersonal || !window.KCHand?.canSelect()) { setAnswerFont("caveat"); return; }
+  setAnswerFont("personal");
+  const chars = DOCS.map(personalCharacters).join("");
+  const missing = KCHand.missing(chars), learnable = missing.filter(KCHand.supported);
+  if (learnable.length && !await KCHand.collectMissing(learnable)) { setAnswerFont("caveat"); return; }
+  if (KCHand.missing(chars).length || !KCHand.ready()) {
+    setAnswerFont("caveat"); msg("Bazı karakterler desteklenmediği için eski font seçildi.", true); return;
+  }
+  const sample = DOCS.flatMap(d => d.items).find(it => it.on && it.kind === "answer" && it.lines?.length)?.lines?.slice(0,2)
+    || [chars.slice(0, 24)];
+  const block = sample.some(hasMath) ? personalMathImage(sample, 22, 32, "#1b2a6b", 1)
+    : KCHand.personalImage(sample, 22, 32, "#1b2a6b", 1);
+  if (!await askHandwriting(block.canvas)) setAnswerFont("caveat");
+}
 function answerEl(it, pg, color, fam){
   const el = document.createElement("div");
   el.className = "ans" + (it.on ? "" : " off") + (SEL === it.id ? " sel" : "");
@@ -1860,19 +1913,7 @@ $("build").onclick = async () => {
   $("build").disabled = true;
   try {
     const p = pen();
-    if (window.KCHand?.canSelect()){
-      const chars = DOCS.map(personalCharacters).join("");
-      const missing = KCHand.missing(chars);
-      const learnable = missing.filter(KCHand.supported);
-      if (learnable.length){
-        msg("Eksik karakterleri beşer kez yazınca PDF hazırlanacak.");
-        if (!await KCHand.collectMissing(learnable)) { msg("El yazısı eğitimi durduruldu.", true); return; }
-      }
-      const unsupported = KCHand.missing(chars);
-      if (unsupported.length){
-        msg("Bu karakterler henüz desteklenmiyor: " + unsupported.join(" "), true); return;
-      }
-    }
+    await chooseAnswerHandwriting();
     msg("PDF hazırlanıyor.");
     const dl = $("dlRow"), box = $("resPages"); dl.textContent = ""; box.textContent = "";
     for (const d of DOCS){

@@ -198,19 +198,22 @@
       let bb = bbCache.get(strokes); if (!bb) { bb = bbox(strokes); bbCache.set(strokes, bb); }
       const kk = k * gl.scale;
       // Örnek değişse de satır ölçüsü sabit kalsın.
-      const width = Math.max(size * 0.12, ...gl.list.map(sample => {
+      const rawWidth = Math.max(size * 0.12, ...gl.list.map(sample => {
         let b = bbCache.get(sample); if (!b) { b = bbox(sample); bbCache.set(sample, b); }
         return (b.x1 - b.x0) * kk;
       }));
+      const width = Math.min(size * 0.82, rawWidth);
       if (ctx) {
-        ctx.save(); ctx.translate(x - bb.x0 * kk, -BASE * kk);
+        ctx.save(); ctx.translate(x, -BASE * kk);
+        const stretch = width / rawWidth;
+        ctx.scale(stretch, 1); ctx.translate(-bb.x0 * kk, 0);
         ctx.lineWidth = Math.max(1, size * 0.075);
         ctx.lineCap = "round"; ctx.lineJoin = "round";
         ctx.beginPath();
         for (const stroke of strokes) if (stroke.length >= 2) strokePath(ctx, stroke, 0, 0, kk, 0, 0, 0);
         ctx.stroke(); ctx.restore();
       }
-      x += width + size * 0.12;
+      x += width + size * 0.07;
     }
     return x;
   }
