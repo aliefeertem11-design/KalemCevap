@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Kalem Cevap Panel</title>
+<title>Hokka Panel</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Rubik:wght@400;500;600&display=swap">
 <style>
 /* Satici paneli: uye ekle, sure uzat, cihaz sifirla. */
@@ -42,7 +42,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .share{white-space:pre-wrap;background:#12161a;border:1px dashed var(--line);border-radius:9px;padding:10px;font-size:.9rem}
 </style>
 <div class="wrap">
-  <h1>Kalem Cevap · Panel</h1>
+  <h1>Hokka · Panel</h1>
 
   <form class="card" id="auth" hidden>
     <h2>Yönetici girişi</h2>
@@ -224,7 +224,7 @@ $("add").addEventListener("submit", async e => {
   try {
     await api("members", { method: "POST", body: JSON.stringify({ email, password: pass, days, device_limit: $("nDev").value, daily_limit: $("nDaily").value, note: $("nNote").value }) });
     say("nMsg", "Eklendi.", "ok");
-    $("shareBox").textContent = "Kalem Cevap hesabın hazır.\nSite: " + location.origin + "\nE-posta: " + email + "\nŞifre: " + pass + "\nSüre: " + (+days > 1500 ? "süresiz" : days + " gün") + "\nHesap " + (dev === "1" ? "tek cihazda" : dev + " cihazda") + " çalışır. Şifreni kimseyle paylaşma.";
+    $("shareBox").textContent = "Hokka hesabın hazır.\nSite: " + location.origin + "\nE-posta: " + email + "\nŞifre: " + pass + "\nSüre: " + (+days > 1500 ? "süresiz" : days + " gün") + "\nHesap " + (dev === "1" ? "tek cihazda" : dev + " cihazda") + " çalışır. Şifreni kimseyle paylaşma.";
     $("shareBox").hidden = false; $("shareRow").hidden = false;
     $("nEmail").value = ""; $("nPass").value = genPass(); $("nNote").value = "";
     await load();

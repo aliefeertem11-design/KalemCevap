@@ -2,7 +2,7 @@
 <html lang="tr">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Kalem Cevap</title>
+<title>Hokka</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Rubik:wght@400;500;600&display=swap">
@@ -280,7 +280,7 @@ body.hw-open{overflow:hidden}
 
 <div class="gate" id="gate">
   <form id="loginForm" autocomplete="on">
-    <h2>Kalem Cevap</h2>
+    <h2>Hokka</h2>
     <div class="gtabs" role="tablist"><button type="button" id="gtLogin" aria-selected="true">Giriş yap</button><button type="button" id="gtReg" aria-selected="false">Kayıt ol</button></div>
     <p id="gHint">E-posta ve şifrenle giriş yap.</p>
     <input id="lEmail" type="email" inputmode="email" autocomplete="username" placeholder="E-posta" required>
@@ -293,7 +293,7 @@ body.hw-open{overflow:hidden}
   </form>
 </div>
 <div class="topbar"><div class="in">
-  <a class="logo" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4L8 20H4v-4z"/><path d="M14 6l4 4"/></svg>Kalem Cevap</a>
+  <a class="logo" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4L8 20H4v-4z"/><path d="M14 6l4 4"/></svg>Hokka</a>
   <div class="acct" id="acct" hidden>
     <span class="pill"><i></i><b id="acctMail"></b></span>
     <span class="pill" id="acctDays"></span>
@@ -538,7 +538,7 @@ body.hw-open{overflow:hidden}
 <script src="graphs.js?v=1"></script>
 <script>
 
-/* ================= Kalem Cevap: app ================= */
+/* ================= Hokka: app ================= */
 const $ = id => document.getElementById(id);
 let ctl = null, FILES = [], REFS = [], DOCS = [], CUR = 0, CARDS = [], RUNMODE = "ans";
 const uid = (() => { let n = 0; return () => "a" + (++n); })();
@@ -2230,7 +2230,7 @@ $("go").addEventListener("click", async () => {
     else if (e && e.code === "need_login"){ msg("Oturumun kapanmış. Tekrar giriş yap.", true); showGate("Oturumun kapanmış. Başka bir cihazdan giriş yapılmış olabilir."); }
     else if (e && e.code === "quota"){ msg(e.message || "Bugünkü kullanım hakkın doldu.", true); loadMe(true); }
     else if (e && e.code === "empty") msg(RUNMODE === "quiz" ? "Kart hazırlanamadı. Tekrar dene." : "Belgede soru bulunamadı.", true);
-    else if (e && e.code){ if (e.message) console.warn("Kalem Cevap hata ayrıntısı:", e.code, e.message); msg(errText(e.code), true); }
+    else if (e && e.code){ if (e.message) console.warn("Hokka hata ayrıntısı:", e.code, e.message); msg(errText(e.code), true); }
     else { console.error(e); msg("Dosya işlenemedi. Ayrıntı: " + String(e && (e.message || e)).slice(0, 300), true); }
   } finally {
     $("go").disabled = !FILES.length; $("stop").hidden = true;

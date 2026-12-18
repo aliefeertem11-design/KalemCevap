@@ -1,4 +1,4 @@
-# Kalem Cevap: Cloudflare kurulumu
+# Hokka (eski adı Kalem Cevap): Cloudflare kurulumu
 
 Bu sürüm Cloudflare Pages'te çalışır. Müşteri kaydı, ödeme onayı, cihaz kilidi, günlük kullanım hakkı ve satıcı paneli içerir.
 

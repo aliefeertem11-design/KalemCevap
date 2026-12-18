@@ -1,4 +1,4 @@
-/* Kalem Cevap: kişisel el yazısı motoru.
+/* Hokka: kişisel el yazısı motoru.
    Kullanıcı her karakteri parmağıyla 5 kez yazar. Çizimler hesaba kaydedilir.
    Çalışma kartlarında cevaplar bu el yazısıyla, her seferinde farklı varyantla ve doğal dalgalanmayla çizilir. */
 (() => {

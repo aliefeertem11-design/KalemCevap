@@ -1,4 +1,4 @@
-// Kalem Cevap: sayfanin istegini Google Gemini'ye gonderir ve cevabi akis halinde geri yollar.
+// Hokka: sayfanin istegini Google Gemini'ye gonderir ve cevabi akis halinde geri yollar.
 // Cloudflare ortam degiskenleri: GEMINI_API_KEY (zorunlu, gizli), MODEL (istege bagli).
 import { currentUser, today } from "../_lib.js";
 

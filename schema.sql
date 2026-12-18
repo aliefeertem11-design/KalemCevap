@@ -1,4 +1,4 @@
--- Kalem Cevap: Cloudflare D1 tablolari. D1 konsolunda bir kez calistir.
+-- Hokka: Cloudflare D1 tablolari. D1 konsolunda bir kez calistir.
 CREATE TABLE IF NOT EXISTS members (
   email TEXT PRIMARY KEY,
   pass_hash TEXT NOT NULL,
