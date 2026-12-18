@@ -1195,7 +1195,15 @@ function planAnswers(info, answers, mode, font, mult){
     const qs = questions.filter(q => q.page === pi).sort((a,b) => a.top-b.top);
     const next = qs.find(q => q.top > it.y + 2);
     const bounds = it.bounds || {x0:12, x1:pg.w-12, top:12, bottom:next ? next.top-3 : pg.h-12};
-    const fit = KCPlacement.fit(it, pg, usedRects, (t,z) => font.widthOfTextAtSize(t,z), bounds);
+    const wfn = (t,z) => font.widthOfTextAtSize(t,z);
+    let fit = KCPlacement.fit(it, pg, usedRects, wfn, bounds);
+    // Sığmazsa yazıyı biraz küçültüp tekrar dene (en fazla %25).
+    for (const k of [0.94, 0.88, 0.82, 0.76]){
+      if (fit) break;
+      const t = {...it, size: it.size*k, lineH: it.lineH*k};
+      const tf = KCPlacement.fit(t, pg, usedRects, wfn, bounds);
+      if (tf){ it.size = t.size; it.lineH = t.lineH; fit = tf; }
+    }
     if (fit){
       it.y = fit.y;
       occupied.set(pi, usedRects.concat(fit.rects));
