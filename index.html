@@ -2719,11 +2719,11 @@ async function pageImages(info, max){
 
 /* ---------- prompt ---------- */
 const LENGTHS = {
-  kisa:    {t:"Kısa. Tek kısa cümle. Yaklaşık 5 ile 12 kelime.", m:"Sonucu ve en fazla 1 ara adımı yaz.", per:0.8},
-  orta:    {t:"Orta. 1 ya da 2 cümle. Yaklaşık 12 ile 30 kelime.", m:"2 ya da 3 kısa adımla çöz ve sonucu yaz.", per:1.4},
-  uzun:    {t:"Uzun. 3 ya da 4 cümle. Yaklaşık 30 ile 60 kelime.", m:"Tüm adımları satır satır yaz ve sonucu yaz.", per:2.2},
-  cokuzun: {t:"Çok uzun. 5 ile 7 cümle. Yaklaşık 60 ile 100 kelime.", m:"Tüm adımları satır satır yaz. Her adıma kısa bir not ekle.", per:3.2},
-  detayli: {t:"Detaylı. 7 ile 10 cümle. Yaklaşık 100 ile 150 kelime. Neden ve nasıl kısmını açıkla. Gerekirse kısa bir örnek ver.", m:"Her adımı yaz ve neden yapıldığını kısaca açıkla. Sonunda sonucu yaz.", per:4.5}
+  kisa:    {t:"Kısa. Tek kısa cümle. Yaklaşık 5 ile 12 kelime.", m:"Sonucu ve çözüm için gerekli en az işlem adımını yaz.", per:0.8},
+  orta:    {t:"Orta. 1 ya da 2 cümle. Yaklaşık 12 ile 30 kelime.", m:"Gerekli işlemleri kısa bir zincirde göster. Açıklama istenirse bir cümle ekle.", per:1.4},
+  uzun:    {t:"Uzun. 3 ya da 4 cümle. Yaklaşık 30 ile 60 kelime.", m:"Gerekli çözüm adımlarını göster. Yöntemi kısaca açıkla.", per:2.2},
+  cokuzun: {t:"Çok uzun. 5 ile 7 cümle. Yaklaşık 60 ile 100 kelime.", m:"Çözüm adımlarını ve kullanılan yöntemi açıkla. Gereksiz tekrar yapma.", per:3.2},
+  detayli: {t:"Detaylı. 7 ile 10 cümle. Yaklaşık 100 ile 150 kelime. Neden ve nasıl kısmını açıkla. Gerekirse kısa bir örnek ver.", m:"Gerekli adımları gerekçeleriyle açıkla. Sonucu yaz.", per:4.5}
 };
 const LEVELS = {
   A1:"Çok basit kelimeler. Çok kısa ve basit cümleler.",
@@ -2739,7 +2739,7 @@ function rules(){
   return `Sen bir öğrencisin ve sorulara kalemle cevap yazıyorsun.
 Cevap uzunluğu: ${L.t}
 Yazı seviyesi ${lvl}: ${LEVELS[lvl]}
-Matematik ve sayısal sorularda: ${L.m} Matematik cevapları sözel sorulardan biraz daha uzun olabilir. Her işlem adımını ayrı satıra yaz. Satır ayırmak için \\n kullan. Matematiği defterde yazıldığı gibi yaz: kesirleri boşluksuz a/b biçiminde yaz, örnek 3/4 ya da (x+1)/2. Kesirler alt alta çizilir. Üs için x^2, kök için √16 ya da √(x+1) yaz. Çarpma için ×, bölme için kesir ya da ÷ kullan. ≤ ≥ ≠ ≈ π ° ± sembollerini doğrudan kullan. LaTeX ya da \\frac yazma. Cevabın başına soru numarası, "Cevap:" ya da benzeri bir etiket yazma. Sadece cevabın kendisini yaz.
+Matematik ve sayısal sorularda: ${L.m} Kısa seçildiyse kelime hedefini matematiğe uygulama. Mümkünse işlemleri tek satırda eşitlik zinciriyle göster. Soru açıklama istemiyorsa işlemleri sözle tekrar etme. Örnek: -4x+20=0 → x=5. Soru tablo, grafik, gerekçe veya işlem basamakları istiyorsa gerekli kısmı da ver. Satır ayırmak gerektiğinde \\n kullan. Kesirleri boşluksuz a/b biçiminde yaz, örnek 3/4 ya da (x+1)/2. Üs için x^2, kök için √16 ya da √(x+1) yaz. Çarpma için ×, bölme için kesir ya da ÷ kullan. ≤ ≥ ≠ ≈ π ° ± sembollerini doğrudan kullan. LaTeX ya da \\frac yazma. Cevabın başına soru numarası, "Cevap:" ya da benzeri bir etiket yazma. Sadece cevabın kendisini yaz.
 Genel kurallar:
 - Belgedeki her soruyu bul ve cevapla. Soru numarasını belgedeki gibi kullan.
 - İnsan gibi yaz. Doğal ve sade. "Cevap" gibi kalıplar yok. Soruyu tekrar etme.
