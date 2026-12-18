@@ -10,6 +10,7 @@
 
   let profile = null;          // {v:1, g:{ch:[strokes,...]}}  strokes: [[x,y,x,y,...], ...] 0..1000
   let loaded = false, saving = null, dirty = false, revision = 0;
+  let guided = null, resetting = false;
   const $ = id => document.getElementById(id);
 
   /* ---------------- sunucu ---------------- */
@@ -23,16 +24,37 @@
     return profile;
   }
   async function save() {
-    if (!dirty) return true;
+    if (resetting) return false;
+    if (!dirty) return saving || true;
     dirty = false;
     const body = JSON.stringify({ data: profile });
-    saving = fetch("/api/hand", { method: "PUT", credentials: "same-origin", headers: { "content-type": "application/json" }, body })
+    const previous = saving;
+    saving = Promise.resolve(previous).then(() => fetch("/api/hand", { method: "PUT", credentials: "same-origin", headers: { "content-type": "application/json" }, body }))
       .then(r => { if (!r.ok) dirty = true; return r.ok; }).catch(() => { dirty = true; return false; });
     return saving;
   }
+  async function resetProfile() {
+    if (resetting || !loaded) return false;
+    resetting = true;
+    try {
+      if (saving) await saving;
+      const empty = {v:1, g:{}};
+      const r = await fetch("/api/hand", {method:"PUT", credentials:"same-origin",
+        headers:{"content-type":"application/json"}, body:JSON.stringify({data:empty})});
+      if (!r.ok) return false;
+      profile = empty; dirty = false; saving = null; revision++; bbCache.clear();
+      return true;
+    } catch { return false; }
+    finally { resetting = false; }
+  }
   const countDone = () => CHARS.reduce((n, c) => n + Math.min(REPS, (profile && profile.g[c] || []).length), 0);
   const total = () => CHARS.length * REPS;
-  const ready = () => !!profile && CHARS.filter(c => /[a-zçğıöşü]/.test(c)).every(c => (profile.g[c] || []).length >= 1);
+  // A partial profile can be used. Check the characters actually needed by a document.
+  const ready = () => !!profile && CHARS.some(c => (profile.g[c] || []).length > 0);
+  const drawnSymbols = new Set(["+", "=", "−", "-", "×", "*", "÷", "/", ":", ".", ",", "(", ")", "!", "?", "%", "≤", "≥", "≠", "≈", "π", "√", "∞", "→", "∠", "'", "’", '"', ";", "[", "]"]);
+  const missing = texts => [...new Set(Array.from(String(texts).normalize("NFC"))
+    .filter(ch => !/\s/u.test(ch) && !glyphFor(ch) && !drawnSymbols.has(ch))
+    .map(ch => CHARS.includes(ch) ? ch : ch.toLocaleLowerCase("tr")))];
 
   /* ---------------- çizim ---------------- */
   const bbCache = new Map();
@@ -49,6 +71,33 @@
     const low = ch.toLocaleLowerCase("tr");
     if (low !== ch && g[low] && g[low].length) return { list: g[low], scale: 1.28 };
     return null;
+  }
+  // Simple pen strokes for punctuation and operators without a recorded sample.
+  function symbol(ctx, ch, x, size) {
+    const paths = {
+      "+":[[.1,-.4,.7,-.4],[.4,-.7,.4,-.1]], "=":[[.1,-.52,.7,-.52],[.1,-.26,.7,-.26]],
+      "-":[[.1,-.4,.7,-.4]], "−":[[.1,-.4,.7,-.4]],
+      "×":[[.15,-.65,.65,-.15],[.65,-.65,.15,-.15]], "*":[[.15,-.65,.65,-.15],[.65,-.65,.15,-.15]],
+      "/":[[.1,.08,.65,-.85]], "÷":[[.1,-.4,.7,-.4],[.39,-.72,.41,-.72],[.39,-.08,.41,-.08]],
+      ".":[[.25,-.02,.27,-.02]], ",":[[.28,-.06,.16,.17]], ":":[[.25,-.52,.27,-.52],[.25,-.06,.27,-.06]],
+      "(":[[.48,-.85,.25,-.6,.18,-.3,.27,.02,.45,.17]], ")":[[.18,-.85,.4,-.6,.47,-.3,.38,.02,.2,.17]],
+      "!":[[.3,-.85,.27,-.23],[.27,-.03,.29,-.03]], "?":[[.12,-.68,.28,-.82,.52,-.77,.6,-.6,.52,-.45,.33,-.32,.32,-.22],[.31,-.03,.33,-.03]],
+      "%":[[.1,.05,.65,-.85],[.15,-.65,.22,-.73,.3,-.65,.22,-.57,.15,-.65],[.48,-.12,.55,-.2,.63,-.12,.55,-.04,.48,-.12]],
+      "≤":[[.65,-.72,.12,-.43,.65,-.18],[.12,.02,.65,.02]], "≥":[[.12,-.72,.65,-.43,.12,-.18],[.12,.02,.65,.02]],
+      "≠":[[.1,-.52,.7,-.52],[.1,-.26,.7,-.26],[.52,-.8,.27,.05]],
+      "≈":[[.1,-.52,.27,-.6,.5,-.45,.7,-.53],[.1,-.27,.27,-.35,.5,-.2,.7,-.28]],
+      "π":[[.1,-.62,.7,-.65],[.28,-.62,.23,0],[.56,-.63,.53,0]],
+      "√":[[.05,-.36,.2,-.4,.32,.05,.53,-.85,.78,-.85]],
+      "∞":[[.08,-.4,.2,-.56,.38,-.4,.55,-.24,.7,-.4,.55,-.56,.38,-.4,.2,-.24,.08,-.4]],
+      "→":[[.08,-.4,.7,-.4,.5,-.6],[.7,-.4,.5,-.2]], "∠":[[.65,-.75,.12,0,.7,0]],
+      "'":[[.3,-.86,.22,-.65]], "’":[[.3,-.86,.22,-.65]], '"':[[.2,-.86,.15,-.65],[.45,-.86,.4,-.65]],
+      ";":[[.25,-.52,.27,-.52],[.28,-.06,.16,.17]], "[":[[.45,-.85,.2,-.85,.2,.15,.45,.15]], "]":[[.2,-.85,.45,-.85,.45,.15,.2,.15]]
+    };
+    if (!paths[ch]) return false;
+    ctx.save(); ctx.lineWidth = Math.max(0.8, size*.075); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath();
+    for (const p of paths[ch]) { ctx.moveTo(x+p[0]*size,p[1]*size); for(let i=2;i<p.length;i+=2) ctx.lineTo(x+p[i]*size,p[i+1]*size); }
+    ctx.stroke(); ctx.restore(); return true;
   }
   function strokePath(ctx, s, ox, oy, k, rot, cx, cy) {
     const cos = Math.cos(rot), sin = Math.sin(rot);
@@ -141,8 +190,7 @@
       if (ch === " ") { x += size * 0.46; continue; }
       const gl = glyphFor(ch);
       if (!gl) {
-        // Kaydı olmayan işaretler için ölçülü standart yazı kullanılır.
-        if (ctx) { ctx.save(); ctx.font = size + "px sans-serif"; ctx.fillText(ch, x, 0); ctx.restore(); }
+        if (ctx && !symbol(ctx, ch, x, size)) { ctx.save(); ctx.font = size + "px sans-serif"; ctx.fillText(ch, x, 0); ctx.restore(); }
         x += size * 0.7;
         continue;
       }
@@ -238,8 +286,8 @@
         <div class="hw-top"><div><b>El yazını öğret</b><span class="hw-sub" id="hwSub"></span></div><button class="x" id="hwClose" aria-label="Kapat">×</button></div>
         <div class="hw-intro" id="hwIntro">
           <div class="hw-demo" aria-hidden="true"><canvas id="hwDemo" width="560" height="120"></canvas></div>
-          <h3>Kartların senin el yazınla yazılsın</h3>
-          <p>Her harfi ve rakamı parmağınla <b>5 kez</b> yaz. Sistem her seferinde farklı birini seçer, satırı hafifçe dalgalandırır. Yazı gerçekten elle yazılmış gibi görünür. Bu yazı çalışma kartlarında ve kart PDF'lerinde kullanılır.</p>
+          <h3>El yazını kaydet</h3>
+          <p>Her harfi ve rakamı <b>5 kez</b> yazabilirsin. PDF hazırlarken eksik karakterler olursa sistem yalnızca onları ister ve hesabına kaydeder.</p>
           <p class="hw-small">Yaklaşık 10 dakika sürer. Yarıda bırakabilirsin, kaldığın yerden devam edersin.</p>
           <div class="hw-row"><button class="btn primary" id="hwStart">Başla</button><button class="btn" id="hwLater">Sonra</button></div>
         </div>
@@ -259,12 +307,25 @@
           <div class="hw-demo"><canvas id="hwPreview" width="560" height="160"></canvas></div>
           <div class="hw-row"><button class="btn" id="hwAgain">Tekrar çiz</button><button class="btn primary" id="hwFinish">Tamam</button></div>
         </div>
+        <div class="hw-row"><button type="button" class="btn" id="hwReset">Tüm yazıları sıfırla</button></div>
       </div>`;
     document.body.append(d);
     ui = d;
     $("hwClose").onclick = close; $("hwLater").onclick = () => { try { localStorage.setItem(LATER_KEY, String(Date.now())); } catch {} close(); };
     $("hwStart").onclick = () => { redo = false; startWork(); };
     $("hwFinish").onclick = close;
+    $("hwReset").onclick = async () => {
+      if (!window.confirm("Hesabındaki tüm kayıtlı el yazıları silinecek. Bu işlem geri alınamaz. Devam edilsin mi?")) return;
+      const btn = $("hwReset"); btn.disabled = true;
+      const ok = await resetProfile(); btn.disabled = false;
+      if (!ok) { window.alert("El yazıları sıfırlanamadı. Lütfen tekrar dene."); return; }
+      if (guided) { const done = guided.resolve; guided = null; done(false); }
+      strokes = []; drawing = null; redo = false;
+      $("hwWork").hidden = true; $("hwDone").hidden = true; $("hwIntro").hidden = false;
+      $("hwSub").textContent = ""; demoIntro(); updateBadge();
+      document.dispatchEvent(new CustomEvent("kchand"));
+      window.alert("Tüm el yazıları sıfırlandı.");
+    };
     $("hwAgain").onclick = () => { redo = true; startWork({ ci: 0, rep: 0 }); };
     $("hwClear").onclick = () => { strokes = []; paintPad(); };
     $("hwUndo").onclick = () => { strokes.pop(); paintPad(); };
@@ -305,10 +366,28 @@
     });
   }
   async function commit() {
+    if (guided?.busy || resetting) return;
     if (!strokes.length) { $("hwTip").textContent = "Önce kutuya yaz."; return; }
     const c = CHARS[cur.ci];
     const list = profile.g[c] = profile.g[c] || [];
     const clean = strokes.map(s => s.slice(0, 600));
+    if (guided) {
+      if (cur.rep < list.length) list[cur.rep] = clean; else list.push(clean);
+      list.length = Math.min(list.length, REPS);
+      dirty = true; revision++; bbCache.clear(); strokes = [];
+      if (list.length >= REPS) {
+        guided.busy = true;
+        const ok = await save();
+        if (!guided) return;
+        guided.busy = false;
+        if (!ok) { $("hwTip").textContent = "Kaydedilemedi. Tekrar kaydetmek için devam et."; cur.rep = REPS - 1; paintPad(); return; }
+        guided.index++;
+        if (guided.index >= guided.chars.length) { const done = guided.resolve; guided = null; close(); done(true); return; }
+        const ci = CHARS.indexOf(guided.chars[guided.index]);
+        cur = {ci, rep: (profile.g[CHARS[ci]] || []).length};
+      } else cur.rep = list.length;
+      paintPad(); showStep(); return;
+    }
     if (cur.rep < list.length) list[cur.rep] = clean; else list.push(clean);
     list.length = Math.min(list.length, REPS);
     dirty = true; revision++; bbCache.clear(); strokes = [];
@@ -353,7 +432,11 @@
     else if (n >= total()) { $("hwIntro").hidden = true; $("hwWork").hidden = true; $("hwDone").hidden = false; demoPreview(); $("hwSub").textContent = total() + " / " + total(); }
     else { $("hwWork").hidden = true; $("hwDone").hidden = true; $("hwIntro").hidden = false; $("hwSub").textContent = ""; demoIntro(); }
   }
-  function close() { if (!ui) return; redo = false; save(); ui.hidden = true; document.body.classList.remove("hw-open"); updateBadge(); document.dispatchEvent(new CustomEvent("kchand")); }
+  function close() {
+    if (!ui || resetting) return;
+    if (guided) { const done = guided.resolve; guided = null; done(false); }
+    redo = false; save(); ui.hidden = true; document.body.classList.remove("hw-open"); updateBadge(); document.dispatchEvent(new CustomEvent("kchand"));
+  }
 
   function updateBadge() {
     const b = $("handBtn"); if (!b || !profile) return;
@@ -362,15 +445,21 @@
     b.title = n >= t ? "El yazın hazır" : n + " / " + t + " karakter";
   }
 
-  // Girişten sonra çağrılır. İlk girişte el yazısı ekranını açar.
+  // Eksik karakterler PDF hazırlanırken istenir.
   async function onLogin() {
     await load(); updateBadge();
-    const n = countDone();
-    let later = 0; try { later = +localStorage.getItem(LATER_KEY) || 0; } catch {}
-    if (n < total() && Date.now() - later > 3 * 864e5) open();
   }
   window.addEventListener("beforeunload", () => { if (dirty) navigator.sendBeacon && navigator.sendBeacon("/api/hand", new Blob([JSON.stringify({ data: profile })], { type: "application/json" })); });
 
   function clear() { profile = null; dirty = false; loaded = false; revision++; bbCache.clear(); }
-  window.KCHand = { onLogin, open, ready, paintCard, cardsPdf, load, clear, revision: () => revision, _layout: layout, _draw: draw, personalWidth: personalLine, personalImage };
+  async function collectMissing(chars) {
+    const list = [...new Set(chars)].filter(ch => CHARS.includes(ch) && !(profile?.g[ch] || []).length);
+    if (!list.length) return true;
+    await open("work");
+    return new Promise(resolve => {
+      guided = {chars: list, index: 0, resolve};
+      startWork({ci: CHARS.indexOf(list[0]), rep: 0});
+    });
+  }
+  window.KCHand = { onLogin, open, ready, canSelect: () => loaded && !!profile, missing, collectMissing, resetProfile, supported: ch => CHARS.includes(ch), paintCard, cardsPdf, load, clear, revision: () => revision, _layout: layout, _draw: draw, personalWidth: personalLine, personalImage };
 })();

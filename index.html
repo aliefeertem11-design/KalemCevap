@@ -533,7 +533,7 @@ body.hw-open{overflow:hidden}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
 <script src="fonts.js"></script>
-<script src="hand.js"></script>
+<script src="hand.js?v=4"></script>
 <script src="placement.js?v=3"></script>
 <script>
 
@@ -610,9 +610,9 @@ $("qHandPdf").addEventListener("click", async () => {
 $("logout").addEventListener("click", async () => { window.__kcHandInit = false; window.KCHand?.clear(); DOCS = []; try { await fetch("/api/me", {method:"DELETE", credentials:"same-origin"}); } catch {} showGate(""); });
 loadMe();
 function syncPersonalChoice(){
-  const ready = !!window.KCHand?.ready(), radio = $("pf-personal"), note = $("nf-personal");
+  const ready = !!window.KCHand?.canSelect(), radio = $("pf-personal"), note = $("nf-personal");
   radio.disabled = note.disabled = !ready;
-  radio.title = note.title = ready ? "Kaydedilen el yazın" : "Önce El yazını öğret bölümünü tamamla.";
+  radio.title = note.title = ready ? "Kaydedilen el yazın. Eksik karakterler gerektiğinde istenir." : "El yazısı profili yükleniyor.";
   if (ready){
     let choice = ""; try { choice = localStorage.getItem("kc-font-choice") || "personal"; } catch {}
     const selected = document.querySelector('input[name="pfont"][value="' + (["personal","caveat","kalam","patrick"].includes(choice) ? choice : "personal") + '"]');
@@ -632,7 +632,7 @@ function measurer(key){
   if (key === "personal"){
     const base = measurer("caveat");
     return {
-      widthOfTextAtSize: (t, size) => hasMath(t) || !window.KCHand?.ready() ? base.widthOfTextAtSize(t, size) : KCHand.personalWidth(t, size, 1),
+      widthOfTextAtSize: (t, size) => !window.KCHand?.ready() ? base.widthOfTextAtSize(t, size) : hasMath(t) ? mathWidth(t, size, KCHand.personalWidth) : KCHand.personalWidth(t, size, 1),
       getCharacterSet: () => base.getCharacterSet()
     };
   }
@@ -665,7 +665,7 @@ function saveSettings(){
 }
 function pen(){
   return {
-    font: getVal("pfont") === "personal" && !window.KCHand?.ready() ? "caveat" : getVal("pfont") || "caveat",
+    font: getVal("pfont") === "personal" && !window.KCHand?.canSelect() ? "caveat" : getVal("pfont") || "caveat",
     mult: parseFloat(getVal("psize") || "1"),
     color: getVal("pcolor") || "black",
     natural: $("scribble").checked
@@ -1675,14 +1675,54 @@ function drawEditor(){
 const personalCache = new WeakMap();
 function personalBlock(it, d){
   const selected = it.kind === "note" ? it.font : d.font;
-  if (selected !== "personal" || !window.KCHand?.ready() || !it.lines?.length || it.lines.some(hasMath)) return null;
+  if (selected !== "personal" || !window.KCHand?.ready() || !it.lines?.length) return null;
   const color = it.kind === "note" ? it.color : d.mode === "check" ? "#cc1a1a" : PEN_CSS[d.color] || PEN_CSS.black;
   const key = JSON.stringify([it.lines, it.size, it.lineH, color, it.seed, KCHand.revision()]);
   const old = personalCache.get(it);
   if (old && old.key === key) return old.block;
-  const block = KCHand.personalImage(it.lines, it.size, it.lineH, color, it.seed || 1);
+  const block = it.lines.some(hasMath) ? personalMathImage(it.lines, it.size, it.lineH, color, it.seed || 1)
+    : KCHand.personalImage(it.lines, it.size, it.lineH, color, it.seed || 1);
   personalCache.set(it, {key, block});
   return block;
+}
+// The same layout is used in the editor and in the exported PDF.
+function personalMathImage(lines, size, lineHeight, color, seed){
+  const measure = (t, s) => KCHand.personalWidth(t, s, 1);
+  const layouts = lines.map(t => hasMath(t) ? layoutMath(parseMath(t), size, measure)
+    : {w:measure(t, size), ops:[{t:"text", s:t, x:0, y:0, size}]});
+  const pad = size*.3, baseline = size*1.5;
+  const width = Math.max(1, ...layouts.map(l => l.w)) + pad*2;
+  const height = baseline + Math.max(0, lines.length-1)*lineHeight + size*.9;
+  const canvas = document.createElement("canvas"), scale = Math.min(3, 8192/Math.max(width,height));
+  canvas.width = Math.ceil(width*scale); canvas.height = Math.ceil(height*scale);
+  const ctx = canvas.getContext("2d"); ctx.scale(scale,scale); ctx.strokeStyle = ctx.fillStyle = color;
+  layouts.forEach((l,i) => {
+    ctx.save(); ctx.translate(pad, baseline+i*lineHeight);
+    l.ops.forEach((o,j) => {
+      if (o.t === "text"){
+        ctx.save(); ctx.translate(o.x,o.y); KCHand.personalWidth(o.s,o.size,seed+i+j,ctx); ctx.restore();
+      } else {
+        ctx.lineWidth = o.w; ctx.lineCap = "round"; ctx.beginPath();
+        ctx.moveTo(o.x1,o.y1); ctx.lineTo(o.x2,o.y2); ctx.stroke();
+      }
+    });
+    ctx.restore();
+  });
+  return {canvas,width,height,pad,baseline};
+}
+function personalCharacters(d){
+  let s = "";
+  for (const it of d.items){
+    if (!it.on || it.page < 0 || !it.lines || it.kind === "graph") continue;
+    if ((it.kind === "note" ? it.font : d.font) !== "personal") continue;
+    for (const ln of it.lines){
+      if (hasMath(ln)){
+        const ops = layoutMath(parseMath(ln), it.size, () => 0).ops;
+        s += ops.filter(o => o.t === "text").map(o => o.s).join("");
+      } else s += ln;
+    }
+  }
+  return s;
 }
 function answerEl(it, pg, color, fam){
   const el = document.createElement("div");
@@ -1817,9 +1857,23 @@ $("build").onclick = async () => {
   if (DOCS.some(d => d.items.some(it => it.on && it.page < 0 && it.placementReason))){
     msg("Yerleştirilmeyen cevapları sayfaya yerleştir veya kutularını kaldır.", true); return;
   }
-  $("build").disabled = true; msg("PDF hazırlanıyor.");
+  $("build").disabled = true;
   try {
     const p = pen();
+    if (window.KCHand?.canSelect()){
+      const chars = DOCS.map(personalCharacters).join("");
+      const missing = KCHand.missing(chars);
+      const learnable = missing.filter(KCHand.supported);
+      if (learnable.length){
+        msg("Eksik karakterleri beşer kez yazınca PDF hazırlanacak.");
+        if (!await KCHand.collectMissing(learnable)) { msg("El yazısı eğitimi durduruldu.", true); return; }
+      }
+      const unsupported = KCHand.missing(chars);
+      if (unsupported.length){
+        msg("Bu karakterler henüz desteklenmiyor: " + unsupported.join(" "), true); return;
+      }
+    }
+    msg("PDF hazırlanıyor.");
     const dl = $("dlRow"), box = $("resPages"); dl.textContent = ""; box.textContent = "";
     for (const d of DOCS){
       if (d.mode !== "check"){ d.natural = p.natural; d.color = p.color; }
