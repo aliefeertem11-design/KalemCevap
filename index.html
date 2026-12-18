@@ -1777,6 +1777,18 @@ async function chooseAnswerHandwriting(){
     : KCHand.personalImage(sample, 22, 32, "#1b2a6b", 1);
   if (!await askHandwriting(block.canvas)) setAnswerFont("caveat");
 }
+// Onay, cevaplar değişmediği sürece aynı belge için geçerlidir.
+let handwritingApproval = null;
+function handwritingSignature(){
+  return JSON.stringify(DOCS.map(d => [d.name, d.items.filter(it => it.kind === "answer" || it.kind === "note")
+    .map(it => [it.id, it.on, it.text])]));
+}
+async function ensureHandwritingApproval(){
+  const signature = handwritingSignature();
+  if (handwritingApproval === signature) return;
+  await chooseAnswerHandwriting();
+  handwritingApproval = handwritingSignature();
+}
 function answerEl(it, pg, color, fam){
   const el = document.createElement("div");
   el.className = "ans" + (it.on ? "" : " off") + (SEL === it.id ? " sel" : "");
@@ -1913,7 +1925,7 @@ $("build").onclick = async () => {
   $("build").disabled = true;
   try {
     const p = pen();
-    await chooseAnswerHandwriting();
+    await ensureHandwritingApproval();
     msg("PDF hazırlanıyor.");
     const dl = $("dlRow"), box = $("resPages"); dl.textContent = ""; box.textContent = "";
     for (const d of DOCS){
@@ -2148,7 +2160,9 @@ $("go").addEventListener("click", async () => {
     $("peta").textContent = "Tamamlandı";
     if (RUNMODE === "quiz"){ CARDS = newCards; detail(CARDS.length + " kart hazır"); showQuiz(); $("quiz").scrollIntoView({behavior: "smooth", block: "start"}); }
     else {
-      DOCS = newDocs; CUR = 0; SEL = null;
+      DOCS = newDocs; CUR = 0; SEL = null; handwritingApproval = null;
+      // Cevaplar gösterilmeden önce kişisel yazıyı sor.
+      if (RUNMODE === "ans") await ensureHandwritingApproval();
       detail(RUNMODE === "write" ? "Düzenleyici hazır. Yazı eklemek için + Yazı ekle'ye bas." : DOCS.reduce((n, d) => n + d.items.length, 0) + (RUNMODE === "check" ? " soru kontrol edildi" : " cevap hazır"));
       $("editor").hidden = false; drawEditor();
       $("editor").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start"});
